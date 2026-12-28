@@ -29,22 +29,22 @@
   <div class="acoes"><button class="forte" id="abrir">Abrir a câmera</button><label class="btn" for="arquivo">Tirar ou escolher foto</label><input id="arquivo" type="file" accept="image/*" capture="environment" hidden><label class="btn leve" for="galeria">Escolher da galeria</label><input id="galeria" type="file" accept="image/*,.heic,.heif" hidden></div>
   <p class="aviso" id="erro" role="alert" hidden></p>
   <h2>Para a foto sair boa</h2>
-  <ul><li>Deite o celular e chegue perto até a TV ocupar quase toda a foto.</li><li>Fique de frente e apague a luz que reflete na tela.</li><li>Tire o cursor de cima dos itens: a janela de descrição cobre as casas.</li></ul>
+  <ul><li>Ritual: chegue perto e mostre a grade inteira. O site acha sozinho.</li><li>Baú e mochila: depois da foto, marque os quatro cantos da grade ou da TV.</li><li>Fique de frente e apague a luz que reflete na tela.</li><li>Tire o cursor de cima dos itens: a janela de descrição cobre as casas.</li></ul>
   <p class="nota">A foto é lida no seu aparelho e não é enviada para lugar nenhum. Projeto de fã, sem ligação com a Grinding Gear Games.</p>
 </main>
 
-<section id="camera" hidden aria-label="Câmera"><video id="video" playsinline muted autoplay></video><div id="mira"><i></i></div><p id="dica">Encaixe a tela da TV na moldura</p><div class="barra"><button id="sair">Cancelar</button><button id="disparar" aria-label="Tirar foto"></button><span></span></div></section>
+<section id="camera" hidden aria-label="Câmera"><video id="video" playsinline muted autoplay></video><div id="mira"><i></i></div><p id="dica">Mostre a janela inteira</p><div class="barra"><button id="sair">Cancelar</button><button id="disparar" aria-label="Tirar foto"></button><span></span></div></section>
 
 <section id="ajuste" hidden aria-label="Ajustar os cantos">
-  <div class="topo"><h2>Leve cada ponto até o canto da imagem da TV</h2><p>O canto é onde a imagem acaba, sem contar a borda do aparelho.</p></div>
+  <div class="topo"><h2>Leve cada ponto até o canto</h2><p>Marque onde a imagem da TV acaba, sem contar a borda do aparelho.</p><fieldset id="oque"><legend>O que vou marcar</legend><label><input type="radio" name="oque" value="tv" checked><span>TV inteira</span></label><label><input type="radio" name="oque" value="inventario"><span>Mochila</span></label><label><input type="radio" name="oque" value="bau"><span>Baú</span></label><label><input type="radio" name="oque" value="ritual"><span>Ritual</span></label></fieldset></div>
   <div id="palco"><canvas id="foto"></canvas><svg id="linhas"><polygon></polygon></svg><button class="canto" aria-label="Canto de cima à esquerda"></button><button class="canto" aria-label="Canto de cima à direita"></button><button class="canto" aria-label="Canto de baixo à direita"></button><button class="canto" aria-label="Canto de baixo à esquerda"></button><canvas id="lupa" width="260" height="260" hidden></canvas></div>
   <div class="barra"><button id="refazer">Outra foto</button><button id="girar">Girar</button><button class="forte" id="ler">Ler itens</button></div>
 </section>
 
-<section id="lendo" hidden aria-live="polite"><div class="forja"><i></i></div><h2 id="fase">Preparando a foto…</h2><p>Leva alguns segundos no celular.</p></section>
+<section id="lendo" hidden aria-live="polite"><div class="forja"><i></i></div><h2 id="fase">Preparando a foto…</h2><p>Pode levar uns 20 segundos no celular.</p></section>
 
 <main id="resultado" hidden>
-  <div class="soma"><div><small id="cont"></small><strong id="total"></strong><small id="total2"></small></div><button id="nova">Nova foto</button></div>
+  <div class="soma"><div><small id="cont"></small><strong id="total"></strong><small id="total2"></small></div><div class="de-novo"><button id="nova">Nova foto</button><button id="cantos" class="leve">Marcar cantos</button></div></div>
   <p class="aviso" id="conferir" hidden></p>
   <div class="tela" id="tela"><div id="quadro"><canvas id="lida" width="1920" height="1080"></canvas><div id="marcas"></div></div></div>
   <div id="talvez" hidden><h2>É isto mesmo?</h2><p>Estes ficaram parecidos, mas não deu certeza. Só entram na soma se você confirmar.</p><ul></ul></div>

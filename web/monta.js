@@ -8,7 +8,7 @@ const OFICINA = { mods: { oficina: 'web/oficina.js', craft: 'overlay/craft.js', 
 const CARGA = { digitos: 'data/digitos.json', romanos: 'data/romanos.json', selo: 'data/selo.json' };
 
 function pacote() { // junta os arquivos do reconhecimento num só, sem ferramenta externa
-  const mods = { leitor: path.join(__dirname, 'leitor.js'), foto: path.join(__dirname, 'foto.js'), stash: path.join(O, 'stash.js'), digitos: path.join(O, 'digitos.js'), grade: path.join(O, 'grade.js'), trabalhador: path.join(__dirname, 'trabalhador.js') };
+  const mods = { leitor: path.join(__dirname, 'leitor.js'), foto: path.join(__dirname, 'foto.js'), acha: path.join(__dirname, 'acha.js'), stash: path.join(O, 'stash.js'), digitos: path.join(O, 'digitos.js'), grade: path.join(O, 'grade.js'), trabalhador: path.join(__dirname, 'trabalhador.js') };
   return junta(mods, Object.fromEntries(Object.entries(CARGA).map(([n, f]) => [n, path.join(O, f)])), 'trabalhador');
 }
 function junta(mods, carga, entrada) {

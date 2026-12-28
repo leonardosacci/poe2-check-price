@@ -1,5 +1,5 @@
 // Lê a tela já endireitada com o mesmo reconhecimento do app de Windows (overlay/stash.js e overlay/digitos.js)
-const F = require('./foto'), SL = require('../overlay/stash'), D = require('../overlay/digitos'), G = require('../overlay/grade');
+const F = require('./foto'), SL = require('../overlay/stash'), D = require('../overlay/digitos'), G = require('../overlay/grade'), A = require('./acha');
 // Quantidade: três leituras com o desfoque da foto em forças diferentes. Concordaram = certeza; senão a página pede
 // para conferir (o app nunca inventa um número sem avisar)
 const LEITURAS = [[0.7, 0.65, 0.76], [1, 0.7, 0.82], [1.3, 0.7, 0.82]], GL = []; // desfoque, semelhança mínima, mínima do 1 (qualquer risco parece 1)
@@ -53,8 +53,22 @@ function ritual(fr, icons, { isU, ty }) {
   const area = { x: g.x, y: g.y, w: G.COLS * g.c, h: G.ROWS * g.c };
   return { area, items: SL.gridItems(fr, { x: g.x, y: g.y, c: g.c, cols: G.COLS, rows: G.ROWS }, icons, { isUnique: isU, typeOf: (x) => ty.get(x), adiados: true, foto: true }).map((i) => ({ ...i, talvez: !!i.aprox || i.score < 0.72 })) };
 }
-function le(fr, icons, { isU, ty }) {
-  const rit = ritual(fr, icons, { isU, ty }), mask = F.suave(fr), s = SL.scanSlots(fr, icons, { ...(rit ? { skip: [rit.area] } : {}), isUnique: isU, typeOf: (x) => ty.get(x), mask, isBg: F.fundoFoto, fill: 0.18 }), unico = (i) => i.w * i.h > 1 || isU(i.name);
+// Foto de perto ou de longe, sem marcar cantos: acha a janela pela grade e põe na escala certa. Só o Ritual:
+// no baú e no inventário cheios os itens tapam as linhas, e aí a página pede os cantos
+function sozinho(img, icons, env) {
+  const pre = A.prepara(img), tela = (q) => { const fr = F.endireita(img, q, 1920, 1080); if (fr) F.niveis(fr); return fr; };
+  for (const c of A.cantos(pre, { cols: G.COLS, rows: G.ROWS, px: 306, py: 266, c: 52.7 }).slice(0, 3)) { const fr = tela(c.q), rit = fr && ritual(fr, icons, env); if (rit) return { fr, itens: le(fr, icons, env, rit) }; }
+  return null;
+}
+// Pontos nos cantos da grade (e não da TV): prolonga até os cantos da TV, com a grade no tamanho certo
+const GRADES = { ritual: [12, 10, 306, 266], bau: [12, 12], inventario: [12, 5] };
+function daGrade(q, qual) {
+  const [cols, rows, px, py] = GRADES[qual], c = 52.7, X = px ?? 960 - (cols / 2) * c, Y = py ?? 540 - (rows / 2) * c, h = F.homografia(cols * c, rows * c, q); if (!h) return null;
+  const o = [[0, 0], [1920, 0], [1920, 1080], [0, 1080]].map(([x, y]) => { const u = x - X, v = y - Y, z = h[6] * u + h[7] * v + 1; return z > 0.05 ? [(h[0] * u + h[1] * v + h[2]) / z, (h[3] * u + h[4] * v + h[5]) / z] : null; });
+  return o.every(Boolean) ? o : null;
+}
+function le(fr, icons, { isU, ty }, rit = ritual(fr, icons, { isU, ty })) {
+  const mask = F.suave(fr), s = SL.scanSlots(fr, icons, { ...(rit ? { skip: [rit.area] } : {}), isUnique: isU, typeOf: (x) => ty.get(x), mask, isBg: F.fundoFoto, fill: 0.18 }), unico = (i) => i.w * i.h > 1 || isU(i.name);
   // casa única de única/anel só com nota boa: na foto o brilho do cenário parece joia
   const items = s.items.filter((i) => !(i.w * i.h === 1 && isU(i.name) && i.score < 0.88));
   // moeda só fica em casa de fundo azul: sem azul em volta (ícone das abas) ou com nota baixa, vira pergunta
@@ -73,4 +87,4 @@ function le(fr, icons, { isU, ty }) {
   };
   return items.map((i) => ({ name: i.name, score: i.score, box: i.box, w: i.w, h: i.h, talvez: !!i.talvez, ...(i.min ? { min: true } : {}), ...(i.adiado ? { adiado: true } : {}), unico: unico(i), ...(unico(i) || / \(Level \d+\)$/.test(i.name) ? { q: 1, certeza: 1 } : i.adiado && i.w * i.h === 1 ? semMoldura(i) : quantos(nf, i.box)) }));
 }
-module.exports = { ...F, le, quantos };
+module.exports = { ritual, sozinho, daGrade, ...F, le, quantos };

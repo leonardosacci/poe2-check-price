@@ -12,9 +12,11 @@ onmessage = ({ data: m }) => {
       });
       icons = { db, size: db.size }; return postMessage({ tipo: 'pronto' });
     }
-    const fr = L.endireita({ data: m.data, width: m.w, height: m.h }, m.cantos, 1920, 1080); L.niveis(fr);
+    const img = { data: m.data, width: m.w, height: m.h }, env = { isU: (n) => unicos.has(n) || !tipos.has(n), ty: tipos }; let fr, itens;
+    if (m.cantos) { const q = m.oque && m.oque !== 'tv' ? L.daGrade(m.cantos, m.oque) : m.cantos; if (!q) throw new Error('cantos'); fr = L.endireita(img, q, 1920, 1080); L.niveis(fr); }
+    else { const s = L.sozinho(img, icons, env); if (!s) return postMessage({ tipo: 'naoachei', id: m.id }); ({ fr, itens } = s); }
     const rgba = new Uint8ClampedArray(fr.data.length); for (let i = 0; i < rgba.length; i += 4) { rgba[i] = fr.data[i + 2]; rgba[i + 1] = fr.data[i + 1]; rgba[i + 2] = fr.data[i]; rgba[i + 3] = 255; }
     postMessage({ tipo: 'tela', id: m.id, rgba, w: 1920, h: 1080 }, [rgba.buffer]);
-    postMessage({ tipo: 'itens', id: m.id, itens: L.le(fr, icons, { isU: (n) => unicos.has(n) || !tipos.has(n), ty: tipos }) });
+    postMessage({ tipo: 'itens', id: m.id, itens: itens || L.le(fr, icons, env) });
   } catch (e) { postMessage({ tipo: 'erro', id: m.id, erro: String((e && e.message) || e) }); }
 };

@@ -28,7 +28,7 @@
   const fecha = () => { if (fluxo) for (const t of fluxo.getTracks()) t.stop(); fluxo = null; video.srcObject = null; };
   // moldura 16:9 dentro da imagem do vídeo; guarda onde ela cai, para já sugerir os cantos
   let mold = null;
-  const mira = () => { const W = innerWidth, H = innerHeight, vw = video.videoWidth || 16, vh = video.videoHeight || 9, k = Math.min(W / vw, H / vh), iw = vw * k, ih = vh * k, w = Math.min(iw * 0.9, ih * 0.9 * 16 / 9), h = w * 9 / 16; Object.assign($('#mira i').style, { width: w + 'px', height: h + 'px' }); mold = { x: (1 - w / iw) / 2, y: (1 - h / ih) / 2 }; $('#dica').textContent = H > W ? 'Deite o celular: a leitura fica bem melhor' : 'Encaixe a tela da TV na moldura'; };
+  const mira = () => { const W = innerWidth, H = innerHeight, vw = video.videoWidth || 16, vh = video.videoHeight || 9, k = Math.min(W / vw, H / vh), iw = vw * k, ih = vh * k, w = Math.min(iw * 0.9, ih * 0.9 * 16 / 9), h = w * 9 / 16; Object.assign($('#mira i').style, { width: w + 'px', height: h + 'px' }); mold = { x: (1 - w / iw) / 2, y: (1 - h / ih) / 2 }; $('#dica').textContent = 'Mostre a janela inteira'; };
   addEventListener('resize', () => { if (!$('#camera').hidden) mira(); if (!$('#ajuste').hidden) encaixa(); }); video.addEventListener('loadedmetadata', mira);
   $('#abrir').onclick = async () => {
     erro(''); if (!navigator.mediaDevices?.getUserMedia) return erro('Este navegador não abre a câmera aqui. Use “Tirar ou escolher foto”.');
@@ -49,11 +49,14 @@
   };
 
   // ---------- cantos ----------
-  let foto = null, q = [], k = 1, ox = 0, oy = 0; const alcas = [...document.querySelectorAll('.canto')], lupa = $('#lupa');
-  function abre(c, m) {
+  const AJUDA = $('.topo p').textContent; let foto = null, q = [], k = 1, ox = 0, oy = 0; const alcas = [...document.querySelectorAll('.canto')], lupa = $('#lupa');
+  // tenta sozinho; os cantos só aparecem se a grade não for achada
+  function abre(c, m) { sugere(c, m); le(null); }
+  function sugere(c, m) {
     foto = c; const w = c.width, h = c.height, x = m ? m.x * w : Math.max(w * 0.06, (w - h * 0.88 * 16 / 9) / 2), y = m ? m.y * h : (h - (w - 2 * x) * 9 / 16) / 2;
-    q = [[x, y], [w - x, y], [w - x, h - y], [x, h - y]]; mostra('ajuste'); encaixa();
+    q = [[x, y], [w - x, y], [w - x, h - y], [x, h - y]]; $('.topo p').textContent = PONTOS[oque];
   }
+  const marca = (t) => { if (t) $('.topo p').textContent = t; mostra('ajuste'); encaixa(); };
   function encaixa() {
     const p = $('#palco').getBoundingClientRect(), m = 14; k = Math.min((p.width - 2 * m) / foto.width, (p.height - 2 * m) / foto.height); const w = foto.width * k, h = foto.height * k, c = $('#foto'), d = Math.min(2, devicePixelRatio || 1); ox = (p.width - w) / 2; oy = (p.height - h) / 2;
     c.width = Math.round(w * d); c.height = Math.round(h * d); Object.assign(c.style, { left: ox + 'px', top: oy + 'px', width: w + 'px', height: h + 'px' }); c.getContext('2d').drawImage(foto, 0, 0, c.width, c.height); poe();
@@ -72,21 +75,28 @@
     a.onkeydown = (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return; e.preventDefault(); const s = e.shiftKey ? 20 : 3; move(i, q[i][0] + d[0] * s, q[i][1] + d[1] * s); };
     a.onblur = () => { lupa.hidden = true; };
   });
-  $('#girar').onclick = () => { const c = document.createElement('canvas'); c.width = foto.height; c.height = foto.width; const g = c.getContext('2d'); g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(foto, 0, 0); abre(c); };
+  $('#girar').onclick = () => { const c = document.createElement('canvas'); c.width = foto.height; c.height = foto.width; const g = c.getContext('2d'); g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(foto, 0, 0); sugere(c); marca(); };
   $('#refazer').onclick = $('#nova').onclick = () => mostra('inicio');
 
   // ---------- leitura ----------
   let itens = [], vez = 0;
   const convexo = () => { let s = 0; for (let i = 0; i < 4; i++) { const [a, b, c] = [q[i], q[(i + 1) % 4], q[(i + 2) % 4]], z = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); if (z <= 0) return false; s += z; } return s > foto.width * foto.height * 0.1; };
   $('#ler').onclick = async () => {
-    if (!convexo()) { $('.topo p').textContent = 'Os pontos estão cruzados. Deixe cada um no seu canto da TV.'; return; }
-    $('#fase').textContent = 'Preparando a foto…'; mostra('lendo'); await inicio; if (!dados) { mostra('inicio'); return; }
-    const d = foto.getContext('2d').getImageData(0, 0, foto.width, foto.height), m = { tipo: 'le', id: ++vez, data: d.data, w: foto.width, h: foto.height, cantos: q }, vai = () => op.postMessage(m, [d.data.buffer]); if (pronto) vai(); else esperando = vai;
+    if (!convexo()) { $('.topo p').textContent = 'Os pontos estão cruzados. Deixe cada um no seu canto.'; return; }
+    le(q);
   };
+  let oque = 'tv'; const PONTOS = { tv: AJUDA, ritual: 'Marque só as casas do Ritual: 12 de largura por 10 de altura.', bau: 'Marque só as casas do baú: 12 por 12. Abas especiais, como a de moedas, precisam da TV inteira.', inventario: 'Marque só as casas da mochila: 12 de largura por 5 de altura.' };
+  $('#oque').onchange = (e) => { oque = e.target.value; $('.topo p').textContent = PONTOS[oque]; };
+  async function le(cantos) {
+    $('#fase').textContent = cantos ? 'Preparando a foto…' : 'Procurando a janela na foto…'; mostra('lendo'); await inicio; if (!dados) { mostra('inicio'); return; }
+    const d = foto.getContext('2d').getImageData(0, 0, foto.width, foto.height), m = { tipo: 'le', id: ++vez, data: d.data, w: foto.width, h: foto.height, cantos, oque }, vai = () => op.postMessage(m, [d.data.buffer]); if (pronto) vai(); else esperando = vai;
+  }
+  $('#cantos').onclick = () => marca(PONTOS[oque]);
   op.onerror = () => { mostra('inicio'); erro('A leitura parou. Feche outras abas e tente de novo.'); };
   op.onmessage = ({ data: m }) => {
     if (m.tipo === 'pronto') { pronto = true; if (esperando) esperando(); esperando = null; return; } if (m.id !== vez) { if (m.tipo === 'erro' && m.id == null) erro('O leitor não iniciou neste navegador.'); return; }
     if (m.tipo === 'erro') { mostra('inicio'); erro('Não consegui ler esta foto. Tente outra, mais de frente.'); return; }
+    if (m.tipo === 'naoachei') return marca('Não achei um Ritual. Diga o que você vai marcar e arraste os pontos.');
     if (m.tipo === 'tela') { $('#lida').getContext('2d').putImageData(new ImageData(m.rgba, m.w, m.h), 0, 0); $('#fase').textContent = 'Procurando itens…'; return; }
     itens = m.itens.map((x, id) => ({ id, talvez: x.talvez, nome: x.name, q: x.q, box: x.box, w: x.w, h: x.h, nota: x.adiado ? (x.min ? 'Adiado. O selo tapa o nível: Greater ou Perfect valem mais' : 'Adiado') : '', duvida: !x.unico && x.certeza < 0.78 })); lista(); $('#aosaque').disabled = false; mostra('resultado');
   };
@@ -100,7 +110,7 @@
   function soma() {
     const L = itens.filter((x) => !x.talvez), t = L.reduce((s, x) => s + (ex(x) || 0) * x.q, 0), c = F.coin(t, taxa()), n = L.length, d = L.filter((x) => x.duvida).length;
     $('#cont').textContent = n ? `${n} ${n === 1 ? 'item lido' : 'itens lidos'}` : 'Nenhum item lido'; $('#total').textContent = c ? `${F.num(c.n)} ${c.u}` : '0 ex'; $('#total2').textContent = c && c.u === 'div' ? `${F.approx(t)} ex` : '';
-    const a = $('#conferir'); a.hidden = !d && n > 0; a.textContent = !n ? 'Não reconheci nada. Confira se os quatro pontos ficaram nos cantos da imagem e se a foto está nítida.' : `${d === 1 ? '1 quantidade ficou' : `${d} quantidades ficaram`} em dúvida, em laranja. Confira com a TV e corrija o número.`;
+    const a = $('#conferir'); a.hidden = !d && n > 0; a.textContent = !n ? 'Não reconheci nada. Tire outra foto com a janela inteira aparecendo, de frente e sem reflexo.' : `${d === 1 ? '1 quantidade ficou' : `${d} quantidades ficaram`} em dúvida, em laranja. Confira com a TV e corrija o número.`;
   }
   const nome = (x) => { const d = el('div', 'nm', x.nome); if (x.nota) d.append(el('small', '', x.nota)); return d; };
   function lista() {

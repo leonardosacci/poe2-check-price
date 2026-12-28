@@ -1,4 +1,4 @@
-# PoE 2 Check Price Console
+# PoE 2 Check Price Web
 
 Site para quem joga Path of Exile 2 no console: fotografe a TV e veja o valor das moedas e dos itens. Tem também preços, câmbio, busca no trade, craft, saque e build. Tudo roda no próprio aparelho, e a foto não sai dele.
 

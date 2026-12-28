@@ -54,7 +54,7 @@
   function abre(c, m) { sugere(c, m); le(null); }
   function sugere(c, m) {
     foto = c; const w = c.width, h = c.height, x = m ? m.x * w : Math.max(w * 0.06, (w - h * 0.88 * 16 / 9) / 2), y = m ? m.y * h : (h - (w - 2 * x) * 9 / 16) / 2;
-    q = [[x, y], [w - x, y], [w - x, h - y], [x, h - y]]; $('.topo p').textContent = PONTOS[oque];
+    q = [[x, y], [w - x, y], [w - x, h - y], [x, h - y]]; $('.topo p').textContent = AJUDA;
   }
   const marca = (t) => { if (t) $('.topo p').textContent = t; mostra('ajuste'); encaixa(); };
   function encaixa() {
@@ -79,26 +79,24 @@
   $('#refazer').onclick = $('#nova').onclick = () => mostra('inicio');
 
   // ---------- leitura ----------
-  let itens = [], vez = 0;
+  let itens = [], outros = [], vez = 0;
   const convexo = () => { let s = 0; for (let i = 0; i < 4; i++) { const [a, b, c] = [q[i], q[(i + 1) % 4], q[(i + 2) % 4]], z = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); if (z <= 0) return false; s += z; } return s > foto.width * foto.height * 0.1; };
   $('#ler').onclick = async () => {
     if (!convexo()) { $('.topo p').textContent = 'Os pontos estão cruzados. Deixe cada um no seu canto.'; return; }
     le(q);
   };
-  let oque = 'tv'; const PONTOS = { tv: AJUDA, ritual: 'Marque só as casas do Ritual: 12 de largura por 10 de altura.', bau: 'Marque só as casas do baú: 12 por 12. Abas especiais, como a de moedas, precisam da TV inteira.', inventario: 'Marque só as casas da mochila: 12 de largura por 5 de altura.' };
-  $('#oque').onchange = (e) => { oque = e.target.value; $('.topo p').textContent = PONTOS[oque]; };
   async function le(cantos) {
     $('#fase').textContent = cantos ? 'Preparando a foto…' : 'Procurando a janela na foto…'; mostra('lendo'); await inicio; if (!dados) { mostra('inicio'); return; }
-    const d = foto.getContext('2d').getImageData(0, 0, foto.width, foto.height), m = { tipo: 'le', id: ++vez, data: d.data, w: foto.width, h: foto.height, cantos, oque }, vai = () => op.postMessage(m, [d.data.buffer]); if (pronto) vai(); else esperando = vai;
+    const d = foto.getContext('2d').getImageData(0, 0, foto.width, foto.height), m = { tipo: 'le', id: ++vez, data: d.data, w: foto.width, h: foto.height, cantos }, vai = () => op.postMessage(m, [d.data.buffer]); if (pronto) vai(); else esperando = vai;
   }
-  $('#cantos').onclick = () => marca(PONTOS[oque]);
+  $('#cantos').onclick = () => marca(AJUDA);
   op.onerror = () => { mostra('inicio'); erro('A leitura parou. Feche outras abas e tente de novo.'); };
   op.onmessage = ({ data: m }) => {
     if (m.tipo === 'pronto') { pronto = true; if (esperando) esperando(); esperando = null; return; } if (m.id !== vez) { if (m.tipo === 'erro' && m.id == null) erro('O leitor não iniciou neste navegador.'); return; }
     if (m.tipo === 'erro') { mostra('inicio'); erro('Não consegui ler esta foto. Tente outra, mais de frente.'); return; }
-    if (m.tipo === 'naoachei') return marca('Não achei um Ritual. Diga o que você vai marcar e arraste os pontos.');
+    if (m.tipo === 'naoachei') return marca('Não achei a janela sozinho. Marque os cantos da grade de casas ou da TV inteira.');
     if (m.tipo === 'tela') { $('#lida').getContext('2d').putImageData(new ImageData(m.rgba, m.w, m.h), 0, 0); $('#fase').textContent = 'Procurando itens…'; return; }
-    itens = m.itens.map((x, id) => ({ id, talvez: x.talvez, nome: x.name, q: x.q, box: x.box, w: x.w, h: x.h, nota: x.adiado ? (x.min ? 'Adiado. O selo tapa o nível: Greater ou Perfect valem mais' : 'Adiado') : '', duvida: !x.unico && x.certeza < 0.78 })); lista(); $('#aosaque').disabled = false; mostra('resultado');
+    outros = m.outros; itens = m.itens.map((x, id) => ({ id, talvez: x.talvez, nome: x.name, q: x.q, box: x.box, w: x.w, h: x.h, nota: x.adiado ? (x.min ? 'Adiado. O selo tapa o nível: Greater ou Perfect valem mais' : 'Adiado') : porNome.get(x.name)?.t === 'SemPreco' ? 'O poe.ninja não tem preço deste item' : '', duvida: !x.unico && x.certeza < 0.78 })); lista(); $('#aosaque').disabled = false; mostra('resultado');
   };
 
   // ---------- resultado ----------
@@ -110,14 +108,15 @@
   function soma() {
     const L = itens.filter((x) => !x.talvez), t = L.reduce((s, x) => s + (ex(x) || 0) * x.q, 0), c = F.coin(t, taxa()), n = L.length, d = L.filter((x) => x.duvida).length;
     $('#cont').textContent = n ? `${n} ${n === 1 ? 'item lido' : 'itens lidos'}` : 'Nenhum item lido'; $('#total').textContent = c ? `${F.num(c.n)} ${c.u}` : '0 ex'; $('#total2').textContent = c && c.u === 'div' ? `${F.approx(t)} ex` : '';
-    const a = $('#conferir'); a.hidden = !d && n > 0; a.textContent = !n ? 'Não reconheci nada. Tire outra foto com a janela inteira aparecendo, de frente e sem reflexo.' : `${d === 1 ? '1 quantidade ficou' : `${d} quantidades ficaram`} em dúvida, em laranja. Confira com a TV e corrija o número.`;
+    const o = $('#outros'); o.hidden = !outros.length; o.textContent = `${outros.length === 1 ? '1 casa tem item' : outros.length + ' casas têm itens'} que não reconheci, em cinza na foto. Raros e mágicos não têm preço de tabela.`;
+    const a = $('#conferir'); a.hidden = n ? !d : outros.length > 0 || itens.length > 0; a.textContent = !n ? 'Não reconheci nada. Tire outra foto com a janela inteira aparecendo, de frente e sem reflexo.' : `${d === 1 ? '1 quantidade ficou' : `${d} quantidades ficaram`} em dúvida, em laranja. Confira com a TV e corrija o número.`;
   }
   const nome = (x) => { const d = el('div', 'nm', x.nome); if (x.nota) d.append(el('small', '', x.nota)); return d; };
   function lista() {
     itens.sort((a, b) => (ex(b) || 0) * b.q - (ex(a) || 0) * a.q);
-    $('#marcas').replaceChildren(...itens.filter((x) => x.box).map((x) => { const b = el('b', x.duvida || x.talvez ? 'd' : ''); b.dataset.id = x.id; Object.assign(b.style, { left: x.box.x / 19.2 + '%', top: x.box.y / 10.8 + '%', width: x.box.w / 19.2 + '%', height: x.box.h / 10.8 + '%' }); return b; }));
-    if (itens.some((x) => x.box)) { // amplia a foto só na parte que tem itens
-      const B = itens.filter((x) => x.box).map((x) => x.box), x0 = Math.max(0, Math.min(...B.map((b) => b.x)) - 40), y0 = Math.max(0, Math.min(...B.map((b) => b.y)) - 40), w = Math.min(1920, Math.max(...B.map((b) => b.x + b.w)) + 40) - x0, h = Math.min(1080, Math.max(...B.map((b) => b.y + b.h)) + 40) - y0;
+    $('#marcas').replaceChildren(...itens.filter((x) => x.box).map((x) => { const b = el('b', x.duvida || x.talvez ? 'd' : ''); b.dataset.id = x.id; Object.assign(b.style, { left: x.box.x / 19.2 + '%', top: x.box.y / 10.8 + '%', width: x.box.w / 19.2 + '%', height: x.box.h / 10.8 + '%' }); return b; }), ...outros.map((x) => { const b = el('i'); Object.assign(b.style, { left: x.x / 19.2 + '%', top: x.y / 10.8 + '%', width: x.w / 19.2 + '%', height: x.h / 10.8 + '%' }); return b; }));
+    if (outros.length || itens.some((x) => x.box)) { // amplia a foto só na parte que tem itens
+      const B = [...itens.filter((x) => x.box).map((x) => x.box), ...outros], x0 = Math.max(0, Math.min(...B.map((b) => b.x)) - 40), y0 = Math.max(0, Math.min(...B.map((b) => b.y)) - 40), w = Math.min(1920, Math.max(...B.map((b) => b.x + b.w)) + 40) - x0, h = Math.min(1080, Math.max(...B.map((b) => b.y + b.h)) + 40) - y0;
       $('#tela').style.aspectRatio = `${w} / ${h}`; Object.assign($('#quadro').style, { width: 192000 / w + '%', left: (-x0 / w) * 100 + '%', top: (-y0 / h) * 100 + '%' });
     }
     const T = itens.filter((x) => x.talvez); $('#talvez').hidden = !T.length;

@@ -68,6 +68,6 @@ function prepara(img) {
 }
 function cantos(pre, { cols, rows, px, py, c }) {
   if (!pre) return []; const { g, r } = pre;
-  return pentes(r.img, cols, rows).map((p) => { const X = px ?? 960 - ((g.W / 2 - p.x) / p.cx) * c, Y = py ?? 540 - ((g.H / 2 - p.y) / p.cy) * c; return { s: p.s, p, q: [[0, 0], [1920, 0], [1920, 1080], [0, 1080]].map(([x, y]) => { const [u, w, z] = r.vai(p.x + ((x - X) / c) * p.cx, p.y + ((y - Y) / c) * p.cy); return z > 0 ? [u * g.k, w * g.k] : null; }) }; }).filter((x) => x.q.every(Boolean));
+  return pentes(r.img, cols, rows).map((p) => { const X = px ?? 960 - ((g.W / 2 - p.x) / p.cx) * c, Y = py ?? 540 - ((g.H / 2 - p.y) / p.cy) * c; return { s: p.s, p, X, Y, q: [[0, 0], [1920, 0], [1920, 1080], [0, 1080]].map(([x, y]) => { const [u, w, z] = r.vai(p.x + ((x - X) / c) * p.cx, p.y + ((y - Y) / c) * p.cy); return z > 0 ? [u * g.k, w * g.k] : null; }) }; }).filter((x) => x.q.every(Boolean));
 }
 if (typeof module !== 'undefined') module.exports = { cantos, prepara, cinza, riscos, feixe, reta, pentes };

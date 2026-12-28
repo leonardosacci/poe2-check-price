@@ -53,21 +53,66 @@ function ritual(fr, icons, { isU, ty }) {
   const area = { x: g.x, y: g.y, w: G.COLS * g.c, h: G.ROWS * g.c };
   return { area, items: SL.gridItems(fr, { x: g.x, y: g.y, c: g.c, cols: G.COLS, rows: G.ROWS }, icons, { isUnique: isU, typeOf: (x) => ty.get(x), adiados: true, foto: true }).map((i) => ({ ...i, talvez: !!i.aprox || i.score < 0.72 })) };
 }
-// Foto de perto ou de longe, sem marcar cantos: acha a janela pela grade e põe na escala certa. Só o Ritual:
-// no baú e no inventário cheios os itens tapam as linhas, e aí a página pede os cantos
+// Foto de perto ou de longe, sem marcar cantos: acha a janela pela grade e põe na escala certa. Primeiro
+// o Ritual, depois baú e mochila. Muito cheios, os itens tapam as linhas: aí a página pede os cantos
 function sozinho(img, icons, env) {
-  const pre = A.prepara(img), tela = (q) => { const fr = F.endireita(img, q, 1920, 1080); if (fr) F.niveis(fr); return fr; };
-  for (const c of A.cantos(pre, { cols: G.COLS, rows: G.ROWS, px: 306, py: 266, c: 52.7 }).slice(0, 3)) { const fr = tela(c.q), rit = fr && ritual(fr, icons, env); if (rit) return { fr, itens: le(fr, icons, env, rit) }; }
+  const pre = A.prepara(img), tela = (c) => { const fr = F.endireita(img, c.q, 1920, 1080); if (fr) { F.niveis(fr); fr.ox = c.X; fr.oy = c.Y; } return fr; };
+  for (const c of A.cantos(pre, { cols: G.COLS, rows: G.ROWS, px: 306, py: 266, c: 52.7 }).slice(0, 3)) { const fr = tela(c), rit = fr && ritual(fr, icons, env); if (rit) return { fr, itens: le(fr, icons, env, rit) }; }
+  for (const c of A.cantos(pre, { cols: 12, rows: 5, c: LADO }).slice(0, 4)) { const fr = tela(c), g = fr && janela(fr); if (g) { const j = daJanela(fr, g, icons, env); if (!j.items.length && !j.outros.length) continue; return { fr, itens: le(fr, icons, env, j), outros: j.outros }; } }
   return null;
 }
-// Pontos nos cantos da grade (e não da TV): prolonga até os cantos da TV, com a grade no tamanho certo
-const GRADES = { ritual: [12, 10, 306, 266], bau: [12, 12], inventario: [12, 5] };
-function daGrade(q, qual) {
-  const [cols, rows, px, py] = GRADES[qual], c = 52.7, X = px ?? 960 - (cols / 2) * c, Y = py ?? 540 - (rows / 2) * c, h = F.homografia(cols * c, rows * c, q); if (!h) return null;
+const LADO = 52.7; // casa de uma tela 1920x1080
+// A casa existe? Vazia: risco em pelo menos 3 lados. Com item: fundo azul em volta da arte
+function temCasa(fr, X, Y, c) {
+  const d = fr.data, W = fr.width, H = fr.height, x = Math.round(X), y = Math.round(Y), z = Math.round(c), L = (a, b) => { const i = (b * W + a) * 4; return Math.max(d[i], d[i + 1], d[i + 2]); }; if (x < 6 || y < 6 || x + z + 6 >= W || y + z + 6 >= H) return false;
+  const lado = (f) => { let on = 0, n = 0; for (let t = 6; t < z - 6; t += 3) { n++; const m = Math.max(f(t, -2), f(t, -1), f(t, 0), f(t, 1), f(t, 2)); if (m - Math.min(f(t, -5), f(t, 5)) > 6 && m > 12) on++; } return on / n; };
+  if ([lado((t, o) => L(x + t, y + o)), lado((t, o) => L(x + t, y + z + o)), lado((t, o) => L(x + o, y + t)), lado((t, o) => L(x + z + o, y + t))].filter((u) => u > 0.55).length >= 3) return true;
+  return temFundo(fr, x, y, z);
+}
+function temFundo(fr, x, y, z) {
+  const d = fr.data, W = fr.width; let az = 0, n = 0; for (let t = 0.12; t <= 0.88; t += 0.06) for (const u of [0.1, 0.16, 0.84, 0.9]) for (const [a, b] of [[t, u], [u, t]]) { const i = (Math.round(y + b * z) * W + Math.round(x + a * z)) * 4; n++; if (d[i] > d[i + 2] && F.fundoFoto(d[i], d[i + 1], d[i + 2])) az++; } return az / n > 0.35;
+}
+// Com as casas já alinhadas em (X, Y): em volta, qual bloco de 12 colunas é a janela inteira? 12 linhas é baú, 5 é mochila
+function janela(fr) {
+  const c = LADO, m = new Map(), X = fr.ox, Y = fr.oy, t = (k, r) => { const q = k + ',' + r; if (!m.has(q)) m.set(q, temCasa(fr, X + k * c, Y + r * c, c)); return m.get(q); };
+  for (const rows of [12, 5]) { let b = null; for (let r = -rows; r <= 5; r++) for (let k = -12; k <= 12; k++) { let n = 0; for (let j = 0; j < rows; j++) for (let i = 0; i < 12; i++) if (t(k + i, r + j)) n++; if (!b || n > b.n) b = { n, k, r }; }
+    if (b.n < 12 * rows * 0.83) continue; let fora = 0; for (let j = 0; j < rows; j++) fora += t(b.k - 1, b.r + j) + t(b.k + 12, b.r + j); for (let i = 0; i < 12; i++) fora += t(b.k + i, b.r - 1) + t(b.k + i, b.r + rows);
+    if (fora > (24 + 2 * rows) * 0.3) return null; return { x: X + b.k * c, y: Y + b.r * c, c, cols: 12, rows, n: b.n }; } // continua para fora: baú de 24x24 ou outra coisa
+  return null;
+}
+function daJanela(fr, g, icons, { isU, ty }) {
+  const items = SL.gridItems(fr, g, icons, { isUnique: isU, typeOf: (x) => ty.get(x), foto: true }).map((i) => ({ ...i, talvez: i.score < 0.78 })), outros = [];
+  // casa com item que não foi reconhecido: a página avisa em vez de esconder
+  for (let r = 0; r < g.rows; r++) for (let k = 0; k < g.cols; k++) { const x = g.x + k * g.c, y = g.y + r * g.c, X = x + g.c / 2, Y = y + g.c / 2; if (!items.some(({ box: b }) => X > b.x && X < b.x + b.w && Y > b.y && Y < b.y + b.h) && temFundo(fr, Math.round(x), Math.round(y), Math.round(g.c))) outros.push({ x, y, w: g.c, h: g.c }); }
+  return { area: { x: g.x, y: g.y, w: g.cols * g.c, h: g.rows * g.c }, items, outros };
+}
+// Pontos marcados à mão: são os cantos da TV ou só os da grade? Testa cada janela e fica com a que tem casas no lugar certo
+const GRADES = [[12, 5], [12, 10, 306, 266], [12, 12]];
+function marcado(img, q, icons, env) {
+  let m = null; for (const [cols, rows, px, py] of GRADES) {
+    const c = LADO, X = px ?? 960 - (cols / 2) * c, Y = py ?? 540 - (rows / 2) * c, t = daGrade(q, cols, rows, X, Y), fr = t && F.endireita(img, t, 1920, 1080); if (!fr) continue; F.niveis(fr);
+    // a mão treme e muita gente inclui a moldura: aceita a grade um pouco menor ou deslocada
+    for (const e of [0, 0.012, 0.025, 0.04]) for (const f of e ? [0, 0.012, 0.025, 0.04, 0.06] : [0, 0.03]) { const w = cols * c * (1 - 2 * e), h = rows * c * (1 - 2 * f), x = X + cols * c * e, y = Y + rows * c * f; let n = 0; for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) if (temCasa(fr, x + (k * w) / cols, y + (r * h) / rows, (w / cols + h / rows) / 2)) n++; if (!m || n / (cols * rows) > m.p) m = { p: n / (cols * rows), cols, rows, px, py, e, f }; }
+  }
+  if (m && m.p >= 0.6) {
+    // refaz a procura das linhas só na parte marcada; sem linhas à vista (tudo cheio), usa os pontos corrigidos
+    const { cols, rows, e, f } = m, W = cols * 110, H = rows * 110, h = F.homografia(W, H, q), P = ([x, y]) => { const z = h[6] * x + h[7] * y + 1; return [(h[0] * x + h[1] * y + h[2]) / z, (h[3] * x + h[4] * y + h[5]) / z]; }, X = m.px ?? 960 - (cols / 2) * LADO, Y = m.py ?? 540 - (rows / 2) * LADO;
+    const mao = daGrade([[e, f], [1 - e, f], [1 - e, 1 - f], [e, 1 - f]].map(([x, y]) => P([x * W, y * H])), cols, rows, X, Y), nota = (fr, x, y) => { let n = 0; for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) if (temCasa(fr, x + k * LADO, y + r * LADO, LADO)) n++; return n; };
+    let b = null; const testa = (t, x, y) => { const fr = t && F.endireita(img, t, 1920, 1080); if (!fr) return; F.niveis(fr); for (const r of [-1, 0, 1]) for (const k of [-1, 0, 1]) { const n = nota(fr, x + k * LADO, y + r * LADO); if (!b || n > b.n) b = { fr, n, x: x + k * LADO, y: y + r * LADO }; } };
+    testa(mao, X, Y); for (const c of A.cantos(A.prepara(F.endireita(img, q, W, H)), { cols, rows, px: m.px, py: m.py, c: LADO }).slice(0, 3)) testa(c.q.map(P), c.X, c.Y);
+    const j = (rows === 10 && ritual(b.fr, icons, env)) || daJanela(b.fr, { x: b.x, y: b.y, c: LADO, cols, rows }, icons, env); const itens = le(b.fr, icons, env, j), certos = (L) => L.filter((i) => !i.talvez).length;
+    if (certos(itens) >= 3 && b.n >= cols * rows * 0.8) return { fr: b.fr, itens, outros: j.outros };
+    const fr = F.endireita(img, q, 1920, 1080); F.niveis(fr); const tv = le(fr, icons, env); return certos(tv) > certos(itens) || !(itens.length + (j.outros || []).length) ? { fr, itens: tv } : { fr: b.fr, itens, outros: j.outros }; // na dúvida, lê dos dois jeitos
+  }
+  const fr = F.endireita(img, q, 1920, 1080); F.niveis(fr); return { fr, itens: le(fr, icons, env) };
+}
+// cantos da grade -> cantos da TV, com a grade em X, Y e a casa no tamanho certo
+function daGrade(q, cols, rows, X, Y) {
+  const h = F.homografia(cols * LADO, rows * LADO, q); if (!h) return null;
   const o = [[0, 0], [1920, 0], [1920, 1080], [0, 1080]].map(([x, y]) => { const u = x - X, v = y - Y, z = h[6] * u + h[7] * v + 1; return z > 0.05 ? [(h[0] * u + h[1] * v + h[2]) / z, (h[3] * u + h[4] * v + h[5]) / z] : null; });
   return o.every(Boolean) ? o : null;
 }
-function le(fr, icons, { isU, ty }, rit = ritual(fr, icons, { isU, ty })) {
+function le(fr, icons, { isU, ty, pilha }, rit = ritual(fr, icons, { isU, ty })) {
   const mask = F.suave(fr), s = SL.scanSlots(fr, icons, { ...(rit ? { skip: [rit.area] } : {}), isUnique: isU, typeOf: (x) => ty.get(x), mask, isBg: F.fundoFoto, fill: 0.18 }), unico = (i) => i.w * i.h > 1 || isU(i.name);
   // casa única de única/anel só com nota boa: na foto o brilho do cenário parece joia
   const items = s.items.filter((i) => !(i.w * i.h === 1 && isU(i.name) && i.score < 0.88));
@@ -85,6 +130,9 @@ function le(fr, icons, { isU, ty }, rit = ritual(fr, icons, { isU, ty })) {
     const sem = quantos(nf, b); for (let j = 0; j < guarda.length; j += 4) for (let c = 0; c < 3; c++) nf.data[guarda[j] + c] = guarda[j + 1 + c];
     return com.q === sem.q ? (com.certeza > sem.certeza ? com : sem) : String(com.q) === '1' + sem.q ? sem : com.certeza > sem.certeza ? com : sem;
   };
-  return items.map((i) => ({ name: i.name, score: i.score, box: i.box, w: i.w, h: i.h, talvez: !!i.talvez, ...(i.min ? { min: true } : {}), ...(i.adiado ? { adiado: true } : {}), unico: unico(i), ...(unico(i) || / \(Level \d+\)$/.test(i.name) ? { q: 1, certeza: 1 } : i.adiado && i.w * i.h === 1 ? semMoldura(i) : quantos(nf, i.box)) }));
+  const lidos = items.map((i) => ({ name: i.name, score: i.score, box: i.box, w: i.w, h: i.h, talvez: !!i.talvez, ...(i.min ? { min: true } : {}), ...(i.adiado ? { adiado: true } : {}), unico: unico(i), ...(unico(i) || / \(Level \d+\)$|^Waystone| Tablet$| Wombgift$/.test(i.name) ? { q: 1, certeza: 1 } : i.adiado && i.w * i.h === 1 ? semMoldura(i) : quantos(nf, i.box)) }));
+  // mochila, baú comum e Ritual respeitam a pilha máxima do jogo (a aba de moedas não): número acima dela é erro de leitura
+  if (rit && pilha) for (const i of lidos) { const p = pilha.get(i.name), a = rit.area, x = i.box.x + i.box.w / 2, y = i.box.y + i.box.h / 2; if (p && i.q > p && x > a.x && x < a.x + a.w && y > a.y && y < a.y + a.h) { if (p === 1) i.q = 1; i.certeza = p === 1 ? 1 : 0; } }
+  return lidos;
 }
-module.exports = { ritual, sozinho, daGrade, ...F, le, quantos };
+module.exports = { ritual, sozinho, marcado, daGrade, janela, ...F, le, quantos };

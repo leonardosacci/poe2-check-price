@@ -26,7 +26,9 @@ async function listaPrecos(l) {
   if (r.n < 500 || !pr.divine) throw new Error(`preços de menos (${r.n}): ` + pr.errors.join('; ')); // melhor manter o site de antes do que publicar pela metade
   return { pr, r, lista: pr.list };
 }
-module.exports = { listaPrecos };
+// Aparecem muito na mochila e o poe.ninja não dá preço: o site reconhece e diz o que é, em vez de ignorar
+const SEM_PRECO = [...Array.from({ length: 16 }, (_, i) => `Waystone (Tier ${i + 1})`), ...['Breach', 'Expedition', 'Delirium', 'Ritual', 'Irradiated', 'Overseer', 'Abyss', 'Temple'].map((n) => n + ' Tablet'), ...['Lavish', 'Ornate', 'Banded', 'Signet', 'Revelatory'].map((n) => n + ' Wombgift')];
+module.exports = { listaPrecos, SEM_PRECO };
 const hash = (b) => crypto.createHash('sha1').update(b).digest('hex').slice(0, 10);
 
 if (require.main === module) (async () => {
@@ -34,8 +36,9 @@ if (require.main === module) (async () => {
   const preco = new Map(pr.list.map((x) => [x.name, x])), itens = [], cores = [];
   for (const f of fs.readdirSync(pasta).sort()) {
     const m = f.match(/^(.+)__(\d+)x(\d+)\.png$/); if (!m) continue; const p = PNG.sync.read(fs.readFileSync(path.join(pasta, f))), d = p.data; for (let i = 0; i < d.length; i += 4) { const a = d[i]; d[i] = d[i + 2]; d[i + 2] = a; }
-    const x = preco.get(m[1]); preco.delete(m[1]); itens.push({ n: m[1], w: +m[2], h: +m[3], ...(x ? { e: +x.ex.toPrecision(5), t: x.type } : {}), ...(x && x.kind === 'unique' ? { u: 1 } : {}) }); cores.push(iconRGB(p, 32));
+    const x = preco.get(m[1]); preco.delete(m[1]); itens.push({ n: m[1], w: +m[2], h: +m[3], ...(x ? { e: +x.ex.toPrecision(5), t: x.type } : SEM_PRECO.includes(m[1]) ? { t: 'SemPreco' } : {}), ...(x && x.kind === 'unique' ? { u: 1 } : {}) }); cores.push(iconRGB(p, 32));
   }
+  const pilha = new Map(Object.entries(JSON.parse(fs.readFileSync(path.join(__dirname, 'dados', 'pilha.json')))).flatMap(([n, L]) => L.map((x) => [x, +n]))); for (const x of itens) if (pilha.has(x.n)) x.p = pilha.get(x.n);
   const comIcone = itens.length, colunas = 32, W = colunas * 32, H = Math.ceil(comIcone / colunas) * 32, folha = new PNG({ width: W, height: H, colorType: 2 }); folha.data.fill(255);
   cores.forEach((c, k) => { for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) { const a = ((Math.floor(k / colunas) * 32 + y) * W + (k % colunas) * 32 + x) * 4, b = (y * 32 + x) * 3; folha.data[a] = c[b]; folha.data[a + 1] = c[b + 1]; folha.data[a + 2] = c[b + 2]; } });
   for (const x of preco.values()) itens.push({ n: x.name, w: 1, h: 1, e: +x.ex.toPrecision(5), t: x.type, ...(x.kind === 'unique' ? { u: 1 } : {}) }); // sem ícone: só para acrescentar à mão

@@ -80,7 +80,7 @@
       const [q, nq] = conta(D.filter((n) => n.certo), (n) => n.q), comNivel = D.filter((n) => !/\?/.test(n.nome)), [nome, nn] = conta(comNivel.length ? comNivel : D, (n) => n.nome), x = D.find((n) => n.nome === nome); return { ...x, d: top.d, q: q || x.q, certo: nq > 1 && (nn > 1 || !/\d/.test(nome)) }; };
     const poe = (j, { m, lidos }) => { const box = { x: j.x0, y: j.cy + inc * (j.x0 + j.x1) / 2 - th * 0.7, w: j.x1 - j.x0, h: th * 1.4 }, cy = j.cy;
       if (m) { const i = achados.findIndex((a) => Math.abs(a.cy - cy) < th * (a.k === m.k ? 1.6 : 0.8) && a.box.x < j.x1 + th && box.x < a.box.x + a.box.w + th); const v = { ...m, box, cy }; if (i < 0) achados.push(v); else if (forca(m) > forca(achados[i]) || (m.k === achados[i].k && m.certo && !achados[i].certo)) achados[i] = v; }
-      else if (lidos.some((t) => /tem unico|unico (muito )?raro|unique item/.test(norm(t))) && !avisos.some((a) => Math.abs(a.y - box.y) < th)) avisos.push(box); if (le.ve) le.ve(m, lidos); };
+      else if (lidos.some((t) => /tem unico|unico (muito )?raro|unique item/.test(norm(t))) && !avisos.some((a) => Math.abs(a.y - box.y) < th)) avisos.push({ ...box, muito: lidos.some((t) => /muito raro|very rare/.test(norm(t))) }); if (le.ve) le.ve(m, lidos); };
     const fila = async (T) => { prox = 0; await Promise.all(leitores.map(async (R) => { while (prox < T.length) { const j = T[prox++]; poe(j, await rele(R, j)); } })); };
     await fila(vale);
     // as linhas da lista terminam na mesma borda: relê as que ficaram no meio e a primeira leitura pulou

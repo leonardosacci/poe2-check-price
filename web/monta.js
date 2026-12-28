@@ -44,6 +44,7 @@ if (require.main === module) (async () => {
   const PT = JSON.parse(fs.readFileSync(path.join(__dirname, 'dados', 'nomes-pt.json'), 'utf8'));
   for (const x of preco.values()) itens.push({ n: x.name, w: 1, h: 1, e: +x.ex.toPrecision(5), t: x.type, ...(x.kind === 'unique' ? { u: 1 } : {}) }); // sem ícone: só para acrescentar à mão
   for (const n of ['Aldur', 'Medved', 'Olroth', 'Uhtred', 'Vorana'].map((n) => n + "'s Saga")) if (!itens.some((x) => x.n === n)) itens.push({ n, w: 1, h: 1, t: 'SemPreco' }); // prêmios da Expedition sem preço no poe.ninja
+  const fora = new Set(JSON.parse(fs.readFileSync(path.join(__dirname, 'dados', 'unicos-fora.json'), 'utf8'))); for (const x of itens) if (x.u && (fora.has(x.n) || x.t === 'UniqueSanctumRelics')) x.f = 1; // só de chefe, do Sekhemas ou fora do jogo
   for (const x of itens) if (PT[x.n]) x.b = PT[x.n]; // nome em português
   fs.mkdirSync(path.join(D, 'fontes'), { recursive: true });
   const png = PNG.sync.write(folha, { colorType: 2 }), arq = `icones-${hash(png)}.png`; for (const f of fs.readdirSync(D)) if (/^icones.*\.png$/.test(f)) fs.unlinkSync(path.join(D, f));

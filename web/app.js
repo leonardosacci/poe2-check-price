@@ -79,7 +79,7 @@
   $('#refazer').onclick = $('#nova').onclick = () => mostra('inicio');
 
   // ---------- leitura ----------
-  let itens = [], outros = [], vez = 0, escrito = false;
+  let itens = [], outros = [], vez = 0, escrito = false, unico = null, verU = 10;
   const convexo = () => { let s = 0; for (let i = 0; i < 4; i++) { const [a, b, c] = [q[i], q[(i + 1) % 4], q[(i + 2) % 4]], z = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); if (z <= 0) return false; s += z; } return s > foto.width * foto.height * 0.1; };
   $('#ler').onclick = async () => {
     if (!convexo()) { $('.topo p').textContent = 'Os pontos estão cruzados. Deixe cada um no seu canto.'; return; }
@@ -104,7 +104,7 @@
     $('#fase').textContent = 'Procurando nomes escritos…'; const L = await leitores(); if (id !== vez) return true;
     const d = foto.getContext('2d').getImageData(0, 0, foto.width, foto.height), r = await Texto.le(d, dados.itens.map((x) => ({ n: x.n, b: x.b })), L); if (id !== vez) return true; if (!r.itens.length && !r.avisos.length) return false;
     const k = Math.min(1920 / foto.width, 1080 / foto.height), ox = (1920 - foto.width * k) / 2, oy = (1080 - foto.height * k) / 2, g = $('#lida').getContext('2d'), cx = (b) => ({ x: ox + b.x * k, y: oy + b.y * k, w: b.w * k, h: b.h * k }); g.fillStyle = '#0b0d12'; g.fillRect(0, 0, 1920, 1080); g.imageSmoothingQuality = 'high'; g.drawImage(foto, ox, oy, foto.width * k, foto.height * k);
-    outros = r.avisos.map(cx); escrito = true; itens = r.itens.map((x, i) => ({ id: i, nome: x.name, q: x.q, box: cx(x.box), nota: x.semTabela || porNome.get(x.name)?.e == null ? 'O poe.ninja não tem preço deste item' : '', duvida: !x.certo })); lista(); $('#aosaque').disabled = false; mostra('resultado'); return true;
+    outros = r.avisos.map(cx); escrito = true; unico = r.avisos.length ? { muito: r.avisos.some((a) => a.muito) } : null; verU = 10; itens = r.itens.map((x, i) => ({ id: i, nome: x.name, q: x.q, box: cx(x.box), nota: x.semTabela || porNome.get(x.name)?.e == null ? 'O poe.ninja não tem preço deste item' : '', duvida: !x.certo })); lista(); $('#aosaque').disabled = false; mostra('resultado'); return true;
   }
   const tentaTexto = (id, senao) => leTexto(id).catch(() => false).then((ok) => { if (!ok && id === vez) senao(); });
   op.onerror = () => { mostra('inicio'); erro('A leitura parou. Feche outras abas e tente de novo.'); };
@@ -113,7 +113,7 @@
     if (m.tipo === 'erro') { mostra('inicio'); erro('Não consegui ler esta foto. Tente outra, mais de frente.'); return; }
     if (m.tipo === 'naoachei') return tentaTexto(m.id, () => marca('Não achei a janela sozinho. Marque os cantos da grade de casas ou da TV inteira.'));
     if (m.tipo === 'tela') { $('#lida').getContext('2d').putImageData(new ImageData(m.rgba, m.w, m.h), 0, 0); $('#fase').textContent = 'Procurando itens…'; return; }
-    const daGrade = () => { escrito = false; outros = m.outros; itens = m.itens.map((x, id) => ({ id, talvez: x.talvez, nome: x.name, q: x.q, box: x.box, w: x.w, h: x.h, nota: x.adiado ? (x.min ? 'Adiado. O selo tapa o nível: Greater ou Perfect valem mais' : 'Adiado') : porNome.get(x.name)?.t === 'SemPreco' ? 'O poe.ninja não tem preço deste item' : '', duvida: !x.unico && x.certeza < 0.78 })); lista(); $('#aosaque').disabled = false; mostra('resultado'); };
+    const daGrade = () => { escrito = false; unico = null; outros = m.outros; itens = m.itens.map((x, id) => ({ id, talvez: x.talvez, nome: x.name, q: x.q, box: x.box, w: x.w, h: x.h, nota: x.adiado ? (x.min ? 'Adiado. O selo tapa o nível: Greater ou Perfect valem mais' : 'Adiado') : porNome.get(x.name)?.t === 'SemPreco' ? 'O poe.ninja não tem preço deste item' : '', duvida: !x.unico && x.certeza < 0.78 })); lista(); $('#aosaque').disabled = false; mostra('resultado'); };
     if (m.itens.some((x) => !x.talvez)) daGrade(); else tentaTexto(m.id, daGrade); // nenhuma casa lida: pode ser uma lista escrita
   };
 
@@ -126,7 +126,7 @@
   function soma() {
     const L = itens.filter((x) => !x.talvez), t = L.reduce((s, x) => s + (ex(x) || 0) * x.q, 0), c = F.coin(t, taxa()), n = L.length, d = L.filter((x) => x.duvida).length;
     $('#cont').textContent = n ? `${n} ${n === 1 ? 'item lido' : 'itens lidos'}` : 'Nenhum item lido'; $('#total').textContent = c ? `${F.num(c.n)} ${c.u}` : '0 ex'; $('#total2').textContent = c && c.u !== 'ex' ? `${F.approx(t)} ex` : '';
-    const o = $('#outros'); o.hidden = !outros.length; o.textContent = escrito ? 'O jogo não diz qual é o item único, então ele fica sem valor.' : `${outros.length === 1 ? '1 casa tem item' : outros.length + ' casas têm itens'} que não reconheci, em cinza na foto. Raros e mágicos não têm preço de tabela.`;
+    const o = $('#outros'); o.hidden = !outros.length; o.textContent = escrito ? 'O item único não entra na soma: o jogo só diz qual é depois que ele cai. Veja as possibilidades abaixo.' : `${outros.length === 1 ? '1 casa tem item' : outros.length + ' casas têm itens'} que não reconheci, em cinza na foto. Raros e mágicos não têm preço de tabela.`;
     const a = $('#conferir'); a.hidden = n ? !d : outros.length > 0 || itens.length > 0; a.textContent = !n ? 'Não reconheci nada. Tire outra foto com a janela inteira aparecendo, de frente e sem reflexo.' : `${d === 1 ? '1 quantidade ficou' : `${d} quantidades ficaram`} em dúvida, em laranja. Confira com a TV e corrija o número.`;
   }
   const nome = (x) => { const d = el('div', 'nm', x.nome), b = escrito && porNome.get(x.nome)?.b; if (b) d.append(el('small', '', b)); if (x.nota) d.append(el('small', '', x.nota)); return d; };
@@ -147,7 +147,14 @@
       menos.onclick = () => { muda(x.q - 1); n.value = x.q; if (!x.q) { itens = itens.filter((y) => y !== x); lista(); } }; mais.onclick = () => { muda(x.q + 1); n.value = x.q; }; n.onfocus = () => n.select(); n.oninput = () => muda(parseInt(n.value.replace(/\D/g, ''), 10)); n.onchange = () => { n.value = x.q; if (!x.q) { itens = itens.filter((y) => y !== x); lista(); } };
       ic.onclick = () => destaca(x);
       qt.append(menos, n, mais); li.append(ic, nm, vl, qt, un); pinta(); return li;
-    })); soma();
+    })); possiveis(); soma();
+  }
+  // "Item Único (Muito) Raro": a lista de prêmios não é pública, então mostra os mais valiosos que não são só de chefe
+  function possiveis() {
+    const s = $('#unicos'); s.hidden = !unico; if (!unico) return; const U = dados.itens.filter((x) => x.u && !x.f && x.e != null).sort((a, b) => b.e - a.e);
+    s.querySelector('h2').textContent = unico.muito ? 'Item Único Muito Raro: o que pode vir' : 'Item Único Raro: o que pode vir'; s.querySelector('p').textContent = 'O jogo não divulga a lista desse prêmio. Estes são os únicos mais valiosos da liga, sem os que sabemos ser só de chefe. É uma possibilidade, não uma garantia: pode vir um barato. Quando cair, toque no + do que veio.';
+    s.querySelector('ul').replaceChildren(...U.slice(0, verU).map((x) => { const li = el('li'), nm = el('div', 'nm', x.n), b = el('button', 'leve mini', '+'); b.type = 'button'; if (x.b) nm.append(el('small', '', x.b)); b.setAttribute('aria-label', `Veio ${x.n}: somar`); b.onclick = () => { itens.push({ id: Date.now(), nome: x.n, q: 1, duvida: false }); lista(); $('#total').scrollIntoView({ block: 'center' }); }; li.append(arte(el('span', 'ic'), x.n), nm, el('div', 'vl ' + F.level(x.e, taxa()), dinheiro(x.e)), b); return li; }));
+    const m = s.querySelector('button.largo'); m.hidden = U.length <= verU; m.onclick = () => { verU += 30; possiveis(); };
   }
   $('#marcas').onclick = (e) => { const id = e.target.dataset.id; if (id) { document.querySelectorAll('#marcas .on').forEach((y) => y.classList.remove('on')); e.target.classList.add('on'); $('#q' + id)?.closest('li').scrollIntoView({ block: 'center' }); } else document.querySelectorAll('#marcas .on').forEach((y) => y.classList.remove('on')); };
   const ehNome = (x, v) => x.n.toLowerCase() === v || (x.b && x.b.toLowerCase() === v);

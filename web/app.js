@@ -11,7 +11,7 @@
 
   // ---------- preços e ícones ----------
   let dados = null, porNome = new Map(), folha = null; const op = new Worker('leitor.js?v=' + document.documentElement.dataset.v); let pronto = false, esperando = null;
-  const taxa = () => ({ divine: dados.divine, chaos: 0 });
+  const taxa = () => ({ divine: dados.divine, chaos: porNome.get('Chaos Orb')?.e || 0 });
   const dinheiro = (ex) => { const c = F.coin(ex, taxa()); return c ? `${F.num(c.n)} ${c.u}` : 'sem preço'; };
   const inicio = (async () => {
     const d = await fetch('dados.json', { cache: 'no-cache' }).then((r) => r.json()), im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('ícones')); i.src = d.folha; });
@@ -107,7 +107,7 @@
   function destaca(x) { const b = document.querySelector(`#marcas [data-id="${x.id}"]`), on = b && !b.classList.contains('on'); document.querySelectorAll('#marcas .on').forEach((y) => y.classList.remove('on')); if (on) { b.classList.add('on'); $('#tela').scrollIntoView({ block: 'center' }); } }
   function soma() {
     const L = itens.filter((x) => !x.talvez), t = L.reduce((s, x) => s + (ex(x) || 0) * x.q, 0), c = F.coin(t, taxa()), n = L.length, d = L.filter((x) => x.duvida).length;
-    $('#cont').textContent = n ? `${n} ${n === 1 ? 'item lido' : 'itens lidos'}` : 'Nenhum item lido'; $('#total').textContent = c ? `${F.num(c.n)} ${c.u}` : '0 ex'; $('#total2').textContent = c && c.u === 'div' ? `${F.approx(t)} ex` : '';
+    $('#cont').textContent = n ? `${n} ${n === 1 ? 'item lido' : 'itens lidos'}` : 'Nenhum item lido'; $('#total').textContent = c ? `${F.num(c.n)} ${c.u}` : '0 ex'; $('#total2').textContent = c && c.u !== 'ex' ? `${F.approx(t)} ex` : '';
     const o = $('#outros'); o.hidden = !outros.length; o.textContent = `${outros.length === 1 ? '1 casa tem item' : outros.length + ' casas têm itens'} que não reconheci, em cinza na foto. Raros e mágicos não têm preço de tabela.`;
     const a = $('#conferir'); a.hidden = n ? !d : outros.length > 0 || itens.length > 0; a.textContent = !n ? 'Não reconheci nada. Tire outra foto com a janela inteira aparecendo, de frente e sem reflexo.' : `${d === 1 ? '1 quantidade ficou' : `${d} quantidades ficaram`} em dúvida, em laranja. Confira com a TV e corrija o número.`;
   }

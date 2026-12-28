@@ -9,8 +9,9 @@ function glifos(i) {
   return (GL[i] = L);
 }
 function quantos(fr, b) {
-  const v = LEITURAS.map(([, min, um], i) => { const r = D.readOne(fr, b, { glyphs: glifos(i), dim: true, min, um, ink: 95 }); return r ? { q: +r.t, m: r.m } : { q: 1, m: 0, nada: true }; });
-  const soma = new Map(); v.forEach((r, i) => soma.set(r.q, (soma.get(r.q) || 0) + (i === 1 ? 1.1 : 1) + (r.nada ? 0 : 0.3))); const q = [...soma].sort((x, y) => y[1] - x[1])[0][0];
+  const uma = (i) => { const [, min, um] = LEITURAS[i], r = D.readOne(fr, b, { glyphs: glifos(i), dim: true, min, um, ink: 95 }); return r ? { q: +r.t, m: r.m, i } : { q: 1, m: 0, nada: true, i }; }, v = [uma(1), uma(0)];
+  if (!(v[0].q === v[1].q && Math.min(v[0].m, v[1].m) >= 0.86 && !/^1./.test(v[0].q))) v.push(uma(2)); // duas claras e iguais bastam (menos 11, 12...: o risco da moldura parece 1)
+  const soma = new Map(); v.forEach((r) => soma.set(r.q, (soma.get(r.q) || 0) + (r.i === 1 ? 1.1 : 1) + (r.nada ? 0 : 0.3))); const q = [...soma].sort((x, y) => y[1] - x[1])[0][0];
   const m = Math.min(...v.map((r) => (r.q === q && !r.nada ? r.m : 0)));
   return { q, certeza: m };
 }
@@ -38,10 +39,10 @@ function varre(fr, mask, cell, ja, B) {
 function escurece(fr, preto, ganho) { const d = fr.data, o = new Uint8ClampedArray(d.length), t = Uint8ClampedArray.from({ length: 256 }, (_, v) => (v - preto) * ganho); for (let i = 0; i < d.length; i++) o[i] = t[d[i]]; return { data: o, width: fr.width, height: fr.height }; }
 // Janela do Ritual: acha a grade 12x10 pelo desenho e lê casa por casa, inclusive os itens adiados e os em cinza.
 // Baú também tem grade: sem nenhum selo de adiado, só vale quando a janela inteira confere
-function ritual(fr, icons, { isU, ty }) {
+async function ritual(fr, icons, env, eq = so) {
   // câmera de celular costuma estourar a luz: se a grade não aparece, procura de novo com o preto rebaixado
-  let g = null; for (const [preto, ganho] of [[0, 1], [22, 0.8], [40, 0.7], [60, 0.7]]) {
-    const q = G.semTexto(preto ? escurece(fr, preto, ganho) : fr, true); if (q && (!g || q.n > g.n)) g = q; if (g && g.n >= 108) break;
+  const luz = [[0, 1], [22, 0.8], [40, 0.7], [60, 0.7]], juntas = eq.n > 1 ? await eq.roda('sem', luz, fr) : null; let g = null;
+  for (let i = 0; i < luz.length; i++) { const q = juntas ? juntas[i] : TAREFAS.sem(luz[i], fr); if (q && (!g || q.n > g.n)) g = q; if (g && g.n >= 108) break;
   }
   if (!g || g.n < 95) return null;
   // os adiados vêm primeiro (colunas da esquerda): o selo deles mostra o deslocamento exato da grade na foto
@@ -51,14 +52,17 @@ function ritual(fr, icons, { isU, ty }) {
   if (m.n >= 2) Object.assign(g, { x: m.x, y: m.y, c: m.c }); const selos = conta(g.x, g.y, g.c, 6).n;
   if (selos < 3 && (g.n < 110 || g.fora > 0.6)) return null;
   const area = { x: g.x, y: g.y, w: G.COLS * g.c, h: G.ROWS * g.c };
-  return { area, items: SL.gridItems(fr, { x: g.x, y: g.y, c: g.c, cols: G.COLS, rows: G.ROWS }, icons, { isUnique: isU, typeOf: (x) => ty.get(x), adiados: true, foto: true }).map((i) => ({ ...i, talvez: !!i.aprox || i.score < 0.72 })) };
+  // dentro da janela e em volta dela ao mesmo tempo
+  const casas = { x: g.x, y: g.y, c: g.c, cols: G.COLS, rows: G.ROWS }, n = eq.n, r = await eq.junto([['resto', area], ...(n > 1 ? Array.from({ length: n * 2 }, (_, i) => ['adianta', { g: casas, i, n: n * 2 }]) : [])], fr, icons, env), resto = r.shift(); // a mais longa primeiro
+  const items = TAREFAS.grade(casas, fr, icons, env, new Map(r.flat()));
+  return { area, resto, items: items.map((i) => ({ ...i, talvez: !!i.aprox || i.score < 0.72 })) };
 }
 // Foto de perto ou de longe, sem marcar cantos: acha a janela pela grade e põe na escala certa. Primeiro
 // o Ritual, depois baú e mochila. Muito cheios, os itens tapam as linhas: aí a página pede os cantos
-function sozinho(img, icons, env) {
+async function sozinho(img, icons, env, eq = so) {
   const pre = A.prepara(img), tela = (c) => { const fr = F.endireita(img, c.q, 1920, 1080); if (fr) { F.niveis(fr); fr.ox = c.X; fr.oy = c.Y; } return fr; };
-  for (const c of A.cantos(pre, { cols: G.COLS, rows: G.ROWS, px: 306, py: 266, c: 52.7 }).slice(0, 3)) { const fr = tela(c), rit = fr && ritual(fr, icons, env); if (rit) return { fr, itens: le(fr, icons, env, rit) }; }
-  for (const c of A.cantos(pre, { cols: 12, rows: 5, c: LADO }).slice(0, 4)) { const fr = tela(c), g = fr && janela(fr); if (g) { const j = daJanela(fr, g, icons, env); if (!j.items.length && !j.outros.length) continue; return { fr, itens: le(fr, icons, env, j), outros: j.outros }; } }
+  for (const c of (await A.cantos(pre, { cols: G.COLS, rows: G.ROWS, px: 306, py: 266, c: 52.7 }, eq)).slice(0, 3)) { const fr = tela(c), rit = fr && await ritual(fr, icons, env, eq); if (rit) return { fr, itens: await le(fr, icons, env, rit, eq) }; }
+  for (const c of (await A.cantos(pre, { cols: 12, rows: 5, c: LADO }, eq)).slice(0, 4)) { const fr = tela(c), g = fr && janela(fr); if (g) { const j = daJanela(fr, g, icons, env); if (!j.items.length && !j.outros.length) continue; return { fr, itens: await le(fr, icons, env, j, eq), outros: j.outros }; } }
   return null;
 }
 const LADO = 52.7; // casa de uma tela 1920x1080
@@ -88,7 +92,7 @@ function daJanela(fr, g, icons, { isU, ty }) {
 }
 // Pontos marcados à mão: são os cantos da TV ou só os da grade? Testa cada janela e fica com a que tem casas no lugar certo
 const GRADES = [[12, 5], [12, 10, 306, 266], [12, 12]];
-function marcado(img, q, icons, env) {
+async function marcado(img, q, icons, env, eq = so) {
   let m = null; for (const [cols, rows, px, py] of GRADES) {
     const c = LADO, X = px ?? 960 - (cols / 2) * c, Y = py ?? 540 - (rows / 2) * c, t = daGrade(q, cols, rows, X, Y), fr = t && F.endireita(img, t, 1920, 1080); if (!fr) continue; F.niveis(fr);
     // a mão treme e muita gente inclui a moldura: aceita a grade um pouco menor ou deslocada
@@ -99,12 +103,12 @@ function marcado(img, q, icons, env) {
     const { cols, rows, e, f } = m, W = cols * 110, H = rows * 110, h = F.homografia(W, H, q), P = ([x, y]) => { const z = h[6] * x + h[7] * y + 1; return [(h[0] * x + h[1] * y + h[2]) / z, (h[3] * x + h[4] * y + h[5]) / z]; }, X = m.px ?? 960 - (cols / 2) * LADO, Y = m.py ?? 540 - (rows / 2) * LADO;
     const mao = daGrade([[e, f], [1 - e, f], [1 - e, 1 - f], [e, 1 - f]].map(([x, y]) => P([x * W, y * H])), cols, rows, X, Y), nota = (fr, x, y) => { let n = 0; for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) if (temCasa(fr, x + k * LADO, y + r * LADO, LADO)) n++; return n; };
     let b = null; const testa = (t, x, y) => { const fr = t && F.endireita(img, t, 1920, 1080); if (!fr) return; F.niveis(fr); for (const r of [-1, 0, 1]) for (const k of [-1, 0, 1]) { const n = nota(fr, x + k * LADO, y + r * LADO); if (!b || n > b.n) b = { fr, n, x: x + k * LADO, y: y + r * LADO }; } };
-    testa(mao, X, Y); for (const c of A.cantos(A.prepara(F.endireita(img, q, W, H)), { cols, rows, px: m.px, py: m.py, c: LADO }).slice(0, 3)) testa(c.q.map(P), c.X, c.Y);
-    const j = (rows === 10 && ritual(b.fr, icons, env)) || daJanela(b.fr, { x: b.x, y: b.y, c: LADO, cols, rows }, icons, env); const itens = le(b.fr, icons, env, j), certos = (L) => L.filter((i) => !i.talvez).length;
+    testa(mao, X, Y); for (const c of (await A.cantos(A.prepara(F.endireita(img, q, W, H)), { cols, rows, px: m.px, py: m.py, c: LADO }, eq)).slice(0, 3)) testa(c.q.map(P), c.X, c.Y);
+    const j = (rows === 10 && await ritual(b.fr, icons, env, eq)) || daJanela(b.fr, { x: b.x, y: b.y, c: LADO, cols, rows }, icons, env); const itens = await le(b.fr, icons, env, j, eq), certos = (L) => L.filter((i) => !i.talvez).length;
     if (certos(itens) >= 3 && b.n >= cols * rows * 0.8) return { fr: b.fr, itens, outros: j.outros };
-    const fr = F.endireita(img, q, 1920, 1080); F.niveis(fr); const tv = le(fr, icons, env); return certos(tv) > certos(itens) || !(itens.length + (j.outros || []).length) ? { fr, itens: tv } : { fr: b.fr, itens, outros: j.outros }; // na dúvida, lê dos dois jeitos
+    const fr = F.endireita(img, q, 1920, 1080); F.niveis(fr); const tv = await le(fr, icons, env, undefined, eq); return certos(tv) > certos(itens) || !(itens.length + (j.outros || []).length) ? { fr, itens: tv } : { fr: b.fr, itens, outros: j.outros }; // na dúvida, lê dos dois jeitos
   }
-  const fr = F.endireita(img, q, 1920, 1080); F.niveis(fr); return { fr, itens: le(fr, icons, env) };
+  const fr = F.endireita(img, q, 1920, 1080); F.niveis(fr); return { fr, itens: await le(fr, icons, env, undefined, eq) };
 }
 // cantos da grade -> cantos da TV, com a grade em X, Y e a casa no tamanho certo
 function daGrade(q, cols, rows, X, Y) {
@@ -112,27 +116,52 @@ function daGrade(q, cols, rows, X, Y) {
   const o = [[0, 0], [1920, 0], [1920, 1080], [0, 1080]].map(([x, y]) => { const u = x - X, v = y - Y, z = h[6] * u + h[7] * v + 1; return z > 0.05 ? [(h[0] * u + h[1] * v + h[2]) / z, (h[3] * u + h[4] * v + h[5]) / z] : null; });
   return o.every(Boolean) ? o : null;
 }
-function le(fr, icons, { isU, ty, pilha }, rit = ritual(fr, icons, { isU, ty })) {
-  const mask = F.suave(fr), s = SL.scanSlots(fr, icons, { ...(rit ? { skip: [rit.area] } : {}), isUnique: isU, typeOf: (x) => ty.get(x), mask, isBg: F.fundoFoto, fill: 0.18 }), unico = (i) => i.w * i.h > 1 || isU(i.name);
+// uma vez por tela: a versão suave (acha as casas) e a nítida (lê os números)
+const FEITO = new WeakMap(), suaveDe = (fr) => { let v = FEITO.get(fr); if (!v) FEITO.set(fr, (v = { mask: F.suave(fr) })); return v.mask; }, nitidaDe = (fr) => { const m = suaveDe(fr), v = FEITO.get(fr); return (v.nf = v.nf || nitido(fr, m)); };
+// tudo o que está fora da janela já lida (area pode ser null)
+function resto(fr, icons, { isU, ty }, area) {
+  const mask = suaveDe(fr), s = SL.scanSlots(fr, icons, { ...(area ? { skip: [area] } : {}), isUnique: isU, typeOf: (x) => ty.get(x), mask, isBg: F.fundoFoto, fill: 0.18 });
   // casa única de única/anel só com nota boa: na foto o brilho do cenário parece joia
   const items = s.items.filter((i) => !(i.w * i.h === 1 && isU(i.name) && i.score < 0.88));
   // moeda só fica em casa de fundo azul: sem azul em volta (ícone das abas) ou com nota baixa, vira pergunta
   const azul = (b) => { let n = 0, k = 0; for (let y = Math.round(b.y); y < b.y + b.h; y += 2) for (let x = Math.round(b.x); x < b.x + b.w; x += 2) { const i = (y * mask.width + x) * 4, m = mask.data; k++; if (m[i] > m[i + 2] && F.fundoFoto(m[i], m[i + 1], m[i + 2])) n++; } return n / k; };
   for (const i of items) if (i.w * i.h === 1 && !isU(i.name)) i.talvez = i.score < 0.81 || azul(i.box) < 0.06;
-  items.push(...varre(fr, mask, s.cell || 0.0488 * fr.height, [...items.map((i) => i.box), ...(rit ? [rit.area] : [])], { ...SL._bank(icons, isU), wide: true }));
-  if (rit) items.unshift(...rit.items);
-  const nf = nitido(fr, mask);
+  items.push(...varre(fr, mask, s.cell || 0.0488 * fr.height, [...items.map((i) => i.box), ...(area ? [area] : [])], { ...SL._bank(icons, isU), wide: true }));
+  return items;
+}
+// quantidade de cada item
+function conta(fr, L) {
+  const nf = nitidaDe(fr);
   // a moldura do item adiado é um risco claro ao lado do número (1 virava 11): lê com ela e sem ela
   const semMoldura = (i) => {
-    const b = i.box, e = b.w * 0.085, cru = quantos(fr, b), c1 = quantos(nf, b), com = cru.certeza > c1.certeza ? cru : c1, // com a luz estourada, realçar o contorno atrapalha
-      W = nf.width, guarda = [];
+    const b = i.box, e = b.w * 0.085, cru = quantos(fr, b), W = nf.width, guarda = []; // com a luz estourada, realçar o contorno atrapalha: lê dos dois jeitos
     for (let y = Math.max(0, Math.floor(b.y - 2)); y < b.y + b.h * 0.45; y++) for (let x = Math.max(0, Math.floor(b.x - 3)); x < b.x + b.w * 0.6; x++) if (x < b.x + e || y < b.y + e) { const k = (y * W + x) * 4; guarda.push(k, nf.data[k], nf.data[k + 1], nf.data[k + 2]); nf.data.fill(20, k, k + 3); }
-    const sem = quantos(nf, b); for (let j = 0; j < guarda.length; j += 4) for (let c = 0; c < 3; c++) nf.data[guarda[j] + c] = guarda[j + 1 + c];
+    const sem = quantos(nf, b), volta = () => { for (let j = 0; j < guarda.length; j += 4) for (let c = 0; c < 3; c++) nf.data[guarda[j] + c] = guarda[j + 1 + c]; }; volta();
+    if (cru.q === sem.q && !/^1./.test(cru.q) && Math.max(cru.certeza, sem.certeza) >= 0.85) return cru.certeza > sem.certeza ? cru : sem; // as duas claras: não precisa da terceira
+    const c1 = quantos(nf, b), com = cru.certeza > c1.certeza ? cru : c1;
     return com.q === sem.q ? (com.certeza > sem.certeza ? com : sem) : String(com.q) === '1' + sem.q ? sem : com.certeza > sem.certeza ? com : sem;
   };
-  const lidos = items.map((i) => ({ name: i.name, score: i.score, box: i.box, w: i.w, h: i.h, talvez: !!i.talvez, ...(i.min ? { min: true } : {}), ...(i.adiado ? { adiado: true } : {}), unico: unico(i), ...(unico(i) || / \(Level \d+\)$|^Waystone| Tablet$| Wombgift$/.test(i.name) ? { q: 1, certeza: 1 } : i.adiado && i.w * i.h === 1 ? semMoldura(i) : quantos(nf, i.box)) }));
+  return L.map((i) => (i.adiado && i.w * i.h === 1 ? semMoldura(i) : quantos(nf, i.box)));
+}
+async function le(fr, icons, env, rit, eq = so) {
+  if (rit === undefined) rit = await ritual(fr, icons, env, eq); const { isU, pilha } = env, unico = (i) => i.w * i.h > 1 || isU(i.name);
+  const items = [...(rit ? rit.items : []), ...((rit && rit.resto) || (await eq.junto([['resto', rit ? rit.area : null]], fr, icons, env))[0])];
+  const lidos = items.map((i) => ({ name: i.name, score: i.score, box: i.box, w: i.w, h: i.h, talvez: !!i.talvez, ...(i.min ? { min: true } : {}), ...(i.adiado ? { adiado: true } : {}), unico: unico(i), q: 1, certeza: 1 }));
+  const L = lidos.filter((i) => !unico(i) && !/ \(Level \d+\)$|^Waystone| Tablet$| Wombgift$/.test(i.name)), n = eq.n > 1 ? eq.n * 3 : 1, partes = Array.from({ length: n }, (_, k) => L.filter((_, i) => i % n === k)).filter((x) => x.length);
+  (await eq.junto(partes.map((p) => ['conta', p]), fr, icons, env)).forEach((r, k) => r.forEach((x, i) => Object.assign(partes[k][i], x)));
   // mochila, baú comum e Ritual respeitam a pilha máxima do jogo (a aba de moedas não): número acima dela é erro de leitura
   if (rit && pilha) for (const i of lidos) { const p = pilha.get(i.name), a = rit.area, x = i.box.x + i.box.w / 2, y = i.box.y + i.box.h / 2; if (p && i.q > p && x > a.x && x < a.x + a.w && y > a.y && y < a.y + a.h) { if (p === 1) i.q = 1; i.certeza = p === 1 ? 1 : 0; } }
   return lidos;
 }
-module.exports = { ritual, sozinho, marcado, daGrade, janela, ...F, le, quantos };
+// Cada pedaço do trabalho que pode rodar num ajudante (trabalhador.js). Sem ajudantes, roda aqui mesmo, um depois do outro
+const TAREFAS = {
+  grosso: (a) => A.grosso(a), colunas: (a) => A.FINO.colunas(a), linhas: (a) => A.FINO.linhas(a),
+  sem: ([preto, ganho], fr) => G.semTexto(preto ? escurece(fr, preto, ganho) : fr, true),
+  adianta: ({ g, i, n }, fr, icons, { isU }) => SL.adianta(fr, g, icons, isU, i, n),
+  grade: (g, fr, icons, { isU, ty }, memo) => SL.gridItems(fr, g, icons, { isUnique: isU, typeOf: (x) => ty.get(x), adiados: true, foto: true, memo }),
+  resto: (area, fr, icons, env) => resto(fr, icons, env, area),
+  conta: (L, fr) => conta(fr, L),
+};
+const so = { n: 1, junto: async (T, fr, icons, env) => T.map(([nome, a]) => TAREFAS[nome](a, fr, icons, env)) };
+const aquece = (icons, env) => { SL.aquece(icons, env.isU); for (const i of [0, 1, 2]) glifos(i); };
+module.exports = { TAREFAS, aquece, ritual, sozinho, marcado, daGrade, janela, ...F, le, quantos };

@@ -343,6 +343,8 @@ function scanSlots(frame, icons, o = {}) {
   return { items, comps: rects.length, list: o.debug ? dbg : undefined, cell: cell0 };
 }
 // aba comum: cada casa da grade; primeiro os únicos de várias casas (área toda), depois o que sobrou, casa a casa
+// conta que outro núcleo já adiantou (versão web); sem memo, faz na hora
+const lembra = (memo, k, f) => { if (!memo) return f(); if (!memo.has(k)) memo.set(k, f()); return memo.get(k); };
 function scanGrid(frame, g, B, push, o) {
   const cellR = (k, r) => ({ x: g.x + k * g.c, y: g.y + r * g.c, w: g.c, h: g.c });
   const occ = [], stt = [];
@@ -353,7 +355,7 @@ function scanGrid(frame, g, B, push, o) {
     for (let r = 0; r + fh <= g.rows; r++) for (let k = 0; k + fw <= g.cols; k++) {
       if (!occ[r * g.cols + k]) continue; let n = 0; for (let a = 0; a < fw; a++) for (let b = 0; b < fh; b++) n += occ[(r + b) * g.cols + k + a];
       if (n < fw * fh * 0.6) continue;
-      const box = { x: g.x + k * g.c, y: g.y + r * g.c, w: fw * g.c, h: fh * g.c }, u = matchUnique(frame, box, list);
+      const box = { x: g.x + k * g.c, y: g.y + r * g.c, w: fw * g.c, h: fh * g.c }, u = lembra(o.memo, `U${key},${k},${r}`, () => matchUnique(frame, box, list));
       if (!u || !good(u, t, mg)) continue;
       // casa única: a moeda também concorre (com poucos ícones baixados, um Exalted Orb já virou "Andvarius")
       if (fw * fh === 1) { const c = matchStack(frame, box, B); if (c && c.score >= u.score) continue; }
@@ -365,7 +367,7 @@ function scanGrid(frame, g, B, push, o) {
     if (cells.some((i) => taken[i])) continue; cells.forEach((i) => { taken[i] = 1; }); push(c.name, c.score, c.box, c.fw, c.fh);
   }
   for (let i = 0; i < occ.length; i++) {
-    if (!occ[i] || taken[i]) continue; const r = cellR(i % g.cols, Math.floor(i / g.cols)), m = matchStack(frame, r, B) || forge(frame, r, B, o);
+    if (!occ[i] || taken[i] || (o.depois && o.depois(i))) continue; const r = cellR(i % g.cols, Math.floor(i / g.cols)), m = lembra(o.memo, 'S' + i, () => matchStack(frame, r, B)) || forge(frame, r, B, o);
     if (m && !ghost(stt[i], m.name)) { taken[i] = 1; push(m.name, m.score, r, 1, 1); }
   }
 }
@@ -400,15 +402,17 @@ const vet = (icons, w, h, comSelo) => {
   return L;
 };
 // Reconhece pela parte à vista. r: área na tela; w,h: tamanho em casas; comSelo: item adiado.
-function matchVista(fr, r, icons, w = 1, h = 1, comSelo = true, foto = false) { // foto: em vez de calar, a leitura com pouca folga volta como duvidosa
+function matchVista(fr, r, icons, w = 1, h = 1, comSelo = true, foto = false, rapido = false) { // foto: em vez de calar, a leitura com pouca folga volta como duvidosa
   let lista = vet(icons, w, h, comSelo); if (!lista.length) return null; const M = vista(w, h, comSelo), um = w * h === 1;
   // sem cor? compara com o ícone sem cor. O fundo azul da casa não conta: olha só o que é claro
   const m = grab(fr, r, S); let cor = 0, n = 0; for (let i = 0; i < m.length; i += 3) { if (!M[i]) continue; const a = Math.max(m[i], m[i + 1]), b = m[i + 2]; if (a > 70) { n++; if (Math.abs(m[i] - m[i + 1]) > 0.22 * Math.max(a, b) || a - b > 0.22 * a) cor++; } }
   const semCor = n > 0 && cor / n < 0.12, best = new Map(), e = r.w / w / 70, k = semCor ? 'g' : 'v', pega = (x, y, z) => { const W = r.w * z, H = r.h * z, a = grabF(fr, { x: r.x + x * e + (r.w - W) / 2, y: r.y + y * e + (r.h - H) / 2, w: W, h: H }, S); return unit(semCor ? cinza(a) : a, M); };
   // olhada rápida no meio: a maioria das posições nem lembra um item
   const c0 = pega(0, 0, 1); if (!lista.some((t) => dot(t[k], c0) > (um ? 0.3 : 0.42))) return null;
+  // rápido (foto): uma olhada em 8x8 tira da disputa quem não tem nada a ver
+  if (rapido && lista.length > 90) { const mini = (v) => { const o = new Float32Array(192); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) for (let c = 0; c < 3; c++) o[((y >> 2) * 8 + (x >> 2)) * 3 + c] += v[(y * S + x) * 3 + c]; let q = 0; for (const z of o) q += z * z; q = Math.sqrt(q) || 1; return o.map((z) => z / q); }; const kk = 'm' + k, p = mini(c0); lista = lista.map((t) => [dot(t[kk] || (t[kk] = mini(t[k])), p), t]).sort((a, b) => b[0] - a[0]).slice(0, 90).map((x) => x[1]); }
   const v0 = [-3, 0, 3].flatMap((y) => [-3, 0, 3].map((x) => pega(x, y, 1))), nota = (t) => { let d = 0; for (const v of v0) d = Math.max(d, dot(t[k], v)); return d; };
-  lista = lista.map((t) => [nota(t), t]).sort((a, b) => b[0] - a[0]); if (lista[0][0] < (um ? 0.45 : 0.55)) return null; lista = lista.slice(0, um ? 25 : 8).map((x) => x[1]);
+  lista = lista.map((t) => [nota(t), t]).sort((a, b) => b[0] - a[0]); if (lista[0][0] < (um ? 0.45 : 0.55)) return null; if (rapido) { const t = lista[0][0]; lista = lista.filter((x, i) => i < 3 || x[0] > t - 0.22); } lista = lista.slice(0, um ? 25 : 8).map((x) => x[1]);
   for (let dy = -4; dy <= 4; dy += 2) for (let dx = -4; dx <= 4; dx += 2) for (const z of [1, 0.94]) { const v = pega(dx, dy, z); for (const t of lista) { const d = dot(t[k], v); if (!(best.get(t) >= d)) best.set(t, d); } }
   const L = [...best].sort((a, b) => b[1] - a[1]), [t0, top] = L[0], tie = L.filter(([t, d]) => d > top - 0.02 && dot(t.v, t0.v) > 0.985).map(([t]) => t.name), seg = L.find(([t]) => !tie.includes(t.name));
   const gap = seg ? top - seg[1] : 1, entre = seg ? dot(seg[0][k], t0[k]) : 0;
@@ -429,35 +433,48 @@ const matchAdiado = (fr, r, icons) => matchVista(fr, r, icons);
 // grade já conhecida (a do Ritual): os itens reconhecidos pelo mesmo critério do baú
 function gridItems(frame, g, icons, o = {}) {
   const items = [], isU = o.isUnique || (() => false);
+  // foto: a casa com selo de adiado é lida pela parte à vista; a comparação comum só se essa falhar
+  if (o.adiados && o.foto) o = { ...o, depois: (i) => selo(frame, { x: g.x + (i % g.cols) * g.c, y: g.y + Math.floor(i / g.cols) * g.c, w: g.c, h: g.c }) >= 0.69 };
   scanGrid(frame, g, bank(icons, isU), (name, score, box, w, h) => items.push({ name, score, box, w, h, k: Math.round((box.x - g.x) / g.c), r: Math.round((box.y - g.y) / g.c) }), o);
-  if (o.adiados) resgata(frame, g, icons, items, o.foto);
+  if (o.adiados) resgata(frame, g, icons, items, o.foto, bank(icons, isU), o.memo);
   return items;
 }
 // Ritual, segunda passada: adiados, itens em cinza e únicos de várias casas que o critério do baú não pega
-function resgata(frame, g, icons, items, foto) {
+// Adianta a parte i de n das comparações de gridItems (modo foto). Devolve [chave, resultado]; quem junta usa como memo
+function adianta(frame, g, icons, isU, i, n) {
+  const B = bank(icons, isU), memo = new Map(), occ = [], N = g.cols; let vez = 0; const minha = () => vez++ % n === i, cel = (k, r, w = 1, h = 1) => ({ x: g.x + k * g.c, y: g.y + r * g.c, w: w * g.c, h: h * g.c });
+  for (let r = 0; r < g.rows; r++) for (let k = 0; k < N; k++) occ.push(occupied(stats(grab(frame, cel(k, r), S), S)));
+  for (const [key, list] of B.un) { const [w, h] = key.split('x').map(Number); for (let r = 0; r + h <= g.rows; r++) for (let k = 0; k + w <= N; k++) { if (!occ[r * N + k]) continue; let c = 0; for (let a = 0; a < w; a++) for (let b = 0; b < h; b++) c += occ[(r + b) * N + k + a]; if (c >= w * h * 0.6 && minha()) memo.set(`U${key},${k},${r}`, matchUnique(frame, cel(k, r, w, h), list)); } }
+  for (let c = 0; c < occ.length; c++) if (occ[c] && minha()) { const k = c % N, r = Math.floor(c / N), v = selo(frame, cel(k, r)), a = v >= 0.5 ? encaixa(frame, g, cel(k, r)) : null; if (v < 0.69) memo.set('S' + c, matchStack(frame, cel(k, r), B)); if (v >= 0.69 || (a && selo(frame, a) >= 0.69)) memo.set('A' + c, matchVista(frame, a, icons, 1, 1, true, true, true)); }
+  return [...memo];
+}
+// foto: a grade nunca encaixa ao pixel. O próprio selo mostra quanto a casa está deslocada
+function encaixa(frame, g, b) { let top = 0, o = b; for (const y of [0, -4, 4]) for (const x of [0, -4, 4]) { const t = { ...b, x: b.x + (x * g.c) / 70, y: b.y + (y * g.c) / 70 }, v = selo(frame, t); if (v > top + 0.02) { top = v; o = t; } } return o; }
+function resgata(frame, g, icons, items, foto, B, memo) {
   const N = g.cols, cel = (k, r, w = 1, h = 1) => ({ x: g.x + k * g.c, y: g.y + r * g.c, w: w * g.c, h: h * g.c }), occ = [], sel = [], quase = [], dono = new Array(N * g.rows).fill(null);
   const casas = (i) => { const o = []; for (let y = Math.floor(i.r); y < i.r + i.h; y++) for (let x = Math.floor(i.k); x < i.k + i.w; x++) o.push(y * N + x); return o; };
   for (let r = 0; r < g.rows; r++) for (let k = 0; k < N; k++) { const b = cel(k, r), oc = occupied(stats(grab(frame, b, S), S)); const v = oc ? selo(frame, b) : 0; occ.push(oc); sel.push(v >= 0.69); quase.push(v >= 0.5); }
   for (const i of items) for (const c of casas(i)) dono[c] = i;
   const tira = (i) => { items.splice(items.indexOf(i), 1); casas(i).forEach((c) => { dono[c] = null; }); }, poe = (i) => { items.push(i); casas(i).forEach((c) => { dono[c] = i; }); };
-  // foto: a grade nunca encaixa ao pixel. O próprio selo mostra quanto a casa está deslocada
-  const ajuste = (b) => { if (!foto) return b; let top = 0, o = b; for (const y of [0, -4, 4]) for (const x of [0, -4, 4]) { const t = { ...b, x: b.x + (x * g.c) / 70, y: b.y + (y * g.c) / 70 }, v = selo(frame, t); if (v > top + 0.02) { top = v; o = t; } } return o; };
+  const ajuste = (b) => { return foto ? encaixa(frame, g, b) : b; };
   if (foto) for (let c = 0; c < occ.length; c++) if (!sel[c] && quase[c]) { const k = c % N, r = Math.floor(c / N); sel[c] = selo(frame, ajuste(cel(k, r))) >= 0.69; }
   // foto: moeda lida com nota média pode ser um único parecido; a leitura mais fina desempata
-  if (foto) for (const i of [...items]) if (i.w * i.h === 1 && i.score < 0.93 && !sel[i.r * N + i.k]) { const m = matchVista(frame, i.box, icons, 1, 1, false); if (m && m.name !== i.name && m.score > i.score) { tira(i); poe({ ...i, ...m }); } else if (i.score < 0.86 && (!m || m.name !== i.name)) i.aprox = true; }
+  if (foto) for (const i of [...items]) if (i.w * i.h === 1 && i.score < 0.93 && !sel[i.r * N + i.k]) { const m = matchVista(frame, i.box, icons, 1, 1, false, false, foto); if (m && m.name !== i.name && m.score > i.score) { tira(i); poe({ ...i, ...m }); } else if (i.score < 0.86 && (!m || m.name !== i.name)) i.aprox = true; }
   // 1 casa com selo: o item sai da parte à vista
-  for (let c = 0; c < occ.length; c++) if (sel[c]) { const j = dono[c]; if (j && j.w * j.h > 1) { j.adiado = true; continue; } const k = c % N, r = Math.floor(c / N), box = ajuste(cel(k, r)), m = matchVista(frame, box, icons, 1, 1, true, foto); if (m) { if (j) tira(j); poe({ ...m, box, w: 1, h: 1, k, r, adiado: true }); } }
+  for (let c = 0; c < occ.length; c++) if (sel[c]) { const j = dono[c]; if (j && j.w * j.h > 1) { j.adiado = true; continue; } const k = c % N, r = Math.floor(c / N), box = ajuste(cel(k, r)), m = lembra(memo, 'A' + c, () => matchVista(frame, box, icons, 1, 1, true, foto, foto)); if (m) { if (j) tira(j); poe({ ...m, box, w: 1, h: 1, k, r, adiado: true }); } else if (foto && !j) { const b = cel(k, r), z = matchStack(frame, b, B); if (z && !ghost(stats(grab(frame, b, S), S), z.name)) poe({ ...z, box: b, w: 1, h: 1, k, r }); } }
   // várias casas: também no meio de uma área maior (cajado de 1 numa área de 2, foco de 2x2 numa de 2x3)
   const tam = new Set([...icons.db.values()].filter((e) => e.w * e.h > 1).map((e) => e.w + 'x' + e.h)), C = [];
   for (const t of tam) { const [w, h] = t.split('x').map(Number), pos = [[0, 0]]; if (w === 1 && h > 2) pos.push([0.5, 0]); if (w === 2 && h < 4) pos.push([0, 0.5]);
     for (const [dx, dy] of pos) for (let r = 0; r + dy + h <= g.rows; r++) for (let k = 0; k + dx + w <= N; k++) {
       const q = casas({ k: k + dx, r: r + dy, w, h }); if (q.some((c) => dono[c])) continue; const on = q.filter((c) => occ[c]).length; if (on < Math.max(2, q.length * 0.25)) continue; // em cinza quase metade das casas parece vazia
       const fim = (Math.ceil(r + dy + h) - 1) * N + Math.ceil(k + dx + w) - 1; if (q.some((c) => sel[c] && c !== fim)) continue;
-      const box = cel(k + dx, r + dy, w, h), m = matchVista(frame, box, icons, w, h, sel[fim]); if (m) C.push({ ...m, box, w, h, k: k + dx, r: r + dy, ...(sel[fim] ? { adiado: true } : {}) });
+      const box = cel(k + dx, r + dy, w, h), m = matchVista(frame, box, icons, w, h, sel[fim], false, foto); if (m) C.push({ ...m, box, w, h, k: k + dx, r: r + dy, ...(sel[fim] ? { adiado: true } : {}) });
     } }
   for (const c of C.sort((a, b) => b.score * Math.sqrt(b.w * b.h) - a.score * Math.sqrt(a.w * a.h))) if (!casas(c).some((q) => dono[q])) poe(c);
   // o que sobrou de 1 casa, sem selo (em cinza porque falta tributo, ou logo abaixo do critério do baú)
-  for (let c = 0; c < occ.length; c++) if (occ[c] && !dono[c] && !sel[c]) { const k = c % N, r = Math.floor(c / N), box = cel(k, r), ad = quase[c] && matchVista(frame, box, icons); // selo ofuscado pelo brilho da moldura
-    const m = ad || matchVista(frame, box, icons, 1, 1, false); if (m) poe({ ...m, box, w: 1, h: 1, k, r, ...(ad ? { adiado: true } : {}) }); }
+  for (let c = 0; c < occ.length; c++) if (occ[c] && !dono[c] && !sel[c]) { const k = c % N, r = Math.floor(c / N), box = cel(k, r), ad = quase[c] && matchVista(frame, box, icons, 1, 1, true, false, foto); // selo ofuscado pelo brilho da moldura
+    const m = ad || matchVista(frame, box, icons, 1, 1, false, false, foto); if (m) poe({ ...m, box, w: 1, h: 1, k, r, ...(ad ? { adiado: true } : {}) }); }
 }
-module.exports = { matchVista, selo, matchAdiado, _match: matchStack, _down: down, _M8: M8, _C: C, _occupied: occupied, _stats: stats, _ghost: ghost, gridItems, refine, scanSlots, regions, isSlotBg, iconRGB, tierStrokes, grab, S, _bank: bank, _crops: crops, _unit: unit, _M32: M32, _dot: dot };
+// deixa prontos os modelos de comparação (a versão web faz isso antes da foto)
+function aquece(icons, isUnique) { bank(icons, isUnique); for (const t of new Set([...icons.db.values()].map((e) => e.w + 'x' + e.h))) { const [w, h] = t.split('x').map(Number); for (const s of [true, false]) vet(icons, w, h, s); } }
+module.exports = { aquece, adianta, matchVista, selo, matchAdiado, _match: matchStack, _down: down, _M8: M8, _C: C, _occupied: occupied, _stats: stats, _ghost: ghost, gridItems, refine, scanSlots, regions, isSlotBg, iconRGB, tierStrokes, grab, S, _bank: bank, _crops: crops, _unit: unit, _M32: M32, _dot: dot };

@@ -29,18 +29,24 @@ function tile(fr, b, k, wf = 0.74, hf = 0.48) {
 // semelhança mínima de cada algarismo; o 1 é só um traço, então precisa de mais (e sozinho, mais ainda)
 // e a tinta: os algarismos de um mesmo número têm todos o mesmo branco (o brilho da estátua já virou um 1 a mais)
 const GOOD = 0.57, SEVEN = 0.52, ONE = 0.66, ALONE = 0.75, BASE = 0.52, BASE1 = 0.6, INK = 155;
+// soma e soma dos quadrados acumuladas: descarta num instante os lugares sem contraste
+function somas(t) {
+  const W = t.w + 1, A = new Float64Array(W * (t.h + 1)), B = new Float64Array(W * (t.h + 1));
+  for (let y = 0; y < t.h; y++) { let a = 0, b = 0; for (let x = 0; x < t.w; x++) { const v = t.p[y * t.w + x]; a += v; b += v * v; const i = (y + 1) * W + x + 1; A[i] = A[i - W] + a; B[i] = B[i - W] + b; } }
+  return { W, A, B };
+}
 function readOne(fr, b, o = {}) {
   const GOODx = o.min ?? (o.dim ? 0.72 : 0), mxMin = o.dim ? 80 : 140, inkMin = o.ink ?? (o.dim ? 85 : INK), G = o.glyphs || glyphs(); let best = null;
   for (const f of [0.19, 0.2, 0.21, 0.22]) {
-    const t = tile(fr, b, GH / (b.h * f)), xmax = t.w, rows = [], off = f === 0.2 || f === 0.21 ? 0 : 0.02; // 0,20–0,21 é o tamanho normal
+    const t = tile(fr, b, GH / (b.h * f)), xmax = t.w, { W: SW, A: SA, B: SB } = somas(t), sdMin = o.dim ? 14 : 22, rows = [], off = f === 0.2 || f === 0.21 ? 0 : 0.02; // 0,20–0,21 é o tamanho normal
     for (let y = 2; y + GH <= t.h; y++) {
       const at = rows[y] = new Array(xmax).fill(null); // por coluna: o melhor algarismo que começa ali
       for (let x = 0; x < xmax; x++) {
         let top = null;
         for (const g of G) {
-          const y1 = y + g.dy, hh = g.h; if (x + g.w > t.w || y1 < 0 || y1 + hh > t.h) continue; const n = g.w * hh; let s = 0, s2 = 0, c = 0, mx = 0, ik = 0;
-          for (let j = 0; j < hh; j++) { const a = (y1 + j) * t.w + x, e = j * g.w; for (let i = 0; i < g.w; i++) { const v = t.p[a + i]; s += v; s2 += v * v; c += v * g.v[e + i]; if (v > mx) mx = v; if (g.ink[e + i]) ik += v; } }
-          const sd = Math.sqrt(Math.max(1e-6, s2 - (s * s) / n)); if (mx < mxMin || sd / Math.sqrt(n) < (o.dim ? 14 : 22)) continue;
+          const y1 = y + g.dy, hh = g.h; if (x + g.w > t.w || y1 < 0 || y1 + hh > t.h) continue; const n = g.w * hh, i0 = y1 * SW + x, i1 = i0 + g.w, i2 = i0 + hh * SW, i3 = i2 + g.w, s = SA[i3] - SA[i2] - SA[i1] + SA[i0], s2 = SB[i3] - SB[i2] - SB[i1] + SB[i0], sd = Math.sqrt(Math.max(1e-6, s2 - (s * s) / n)); if (sd / Math.sqrt(n) < sdMin) continue; let c = 0, mx = 0, ik = 0;
+          for (let j = 0; j < hh; j++) { const a = (y1 + j) * t.w + x, e = j * g.w; for (let i = 0; i < g.w; i++) { const v = t.p[a + i]; c += v * g.v[e + i]; if (v > mx) mx = v; if (g.ink[e + i]) ik += v; } }
+          if (mx < mxMin) continue;
           const r = c / sd; if (r >= (g.d === '1' ? o.um || ONE : g.d === '7' ? SEVEN : GOOD) && r >= GOODx && ik >= (g.d === '1' ? 0.8 : 1) * inkMin * g.ni && (!top || r > top.r)) top = { r, d: g.d, w: g.w, ink: ik / g.ni };
         }
         at[x] = top;

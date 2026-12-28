@@ -37,28 +37,37 @@ function pente(P, x, c, n) {
   let par = 0, imp = 0, meio = 0; for (let i = 0; i <= n; i++) { const v = P[Math.round(x + i * c)] || 0; if (i & 1) imp += v; else par += v; if (i < n) meio += P[Math.round(x + (i + 0.5) * c)] || 0; }
   const np = (n >> 1) + 1, ni = n + 1 - np; return par + imp - meio - Math.abs(par / np - imp / ni) * n * 0.6;
 }
-// procura a grade cols x rows já reta: pente de linhas verticais em faixas, depois as horizontais de cada candidata
-function pentes(im, cols, rows, quantas = 6) {
-  const { W, H } = im, V = riscos(im, true), Z = riscos(im, false), IV = new Float32Array(W * (H + 1)), IH = new Float32Array((W + 1) * H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { IV[(y + 1) * W + x] = IV[y * W + x] + V[y * W + x]; IH[y * (W + 1) + x + 1] = IH[y * (W + 1) + x] + Z[y * W + x]; }
-  const cmax = Math.min(W / (cols - 1), H / (rows - 1)), top = [], col = new Float32Array(W);
-  // primeiro com as posições juntadas de 3 em 3 (9x menos contas), depois no detalhe só em volta das melhores
-  const Z3 = 3, w3 = Math.ceil(W / Z3), baixo = new Float32Array(w3), perfil = (y, alt) => { for (let x = 1; x < W - 1; x++) { let m = 0; for (let e = -1; e <= 1; e++) { const s = IV[(y + alt) * W + x + e] - IV[y * W + x + e]; if (s > m) m = s; } col[x] = Math.min(10, m / alt); } };
-  for (let f = Math.max(20, W / 70); f < cmax; f *= 1.16) { // faixas com a altura da grade nesse tamanho
+// primeira passada: posições juntadas de 3 em 3 (9x menos contas), só nos tamanhos de casa pedidos
+const perfil = (IV, W, col, y, alt) => { for (let x = 1; x < W - 1; x++) { let m = 0; for (let e = -1; e <= 1; e++) { const s = IV[(y + alt) * W + x + e] - IV[y * W + x + e]; if (s > m) m = s; } col[x] = Math.min(10, m / alt); } };
+function grosso({ IV, W, H, cols, rows, fs }) {
+  const Z3 = 3, w3 = Math.ceil(W / Z3), baixo = new Float32Array(w3), col = new Float32Array(W), top = [];
+  for (const f of fs) { // faixas com a altura da grade nesse tamanho
     const alt = Math.min(H - 2, Math.round(rows * f)), pulo = Math.max(8, Math.round(f * 1.2));
     for (let y = 0; y + alt < H; y += pulo) {
-      perfil(y, alt); baixo.fill(0); for (let x = 0; x < W; x++) { const i = (x / Z3) | 0; if (col[x] > baixo[i]) baixo[i] = col[x]; }
+      perfil(IV, W, col, y, alt); baixo.fill(0); for (let x = 0; x < W; x++) { const i = (x / Z3) | 0; if (col[x] > baixo[i]) baixo[i] = col[x]; }
       for (let c = f / 1.09 / Z3; c < f * 1.09 / Z3; c += 1.2 / cols) for (let x = Math.ceil(-c); x + (cols - 1) * c < w3 - 1; x++) { const s = pente(baixo, x, c, cols); if (s > 9) { top.push({ s, x: x * Z3 + 1, c: c * Z3, y, alt }); if (top.length > 1500) { top.sort((a, b) => b.s - a.s); top.length = 500; } } }
     }
   }
-  const separa = (L, n) => { L.sort((a, b) => b.s - a.s); const o = []; for (const t of L) { if (o.every((b) => Math.abs(b.c - t.c) > 0.8 || Math.abs(b.x - t.x) > 5 || Math.abs(b.y - t.y) > t.alt / 3)) o.push(t); if (o.length >= n) break; } return o; };
-  const bons = separa(separa(top, 40).map((t) => { perfil(t.y, t.alt); let m = { ...t, s: -1e9 }; for (let c = t.c - 0.6; c <= t.c + 0.6; c += 0.1) for (let x = t.x - 5; x <= t.x + 5; x++) { const s = pente(col, x, c, cols); if (s > m.s) m = { ...t, s, x, c }; } return m; }), 24);
-  const lin = new Float32Array(H), out = [];
-  for (const t of bons) {
+  return top;
+}
+// segunda passada, no detalhe: L = candidatas da primeira
+const FINO = {
+  colunas: ({ IV, W, cols, L }) => { const col = new Float32Array(W); return L.map((t) => { perfil(IV, W, col, t.y, t.alt); let m = { ...t, s: -1e9 }; for (let c = t.c - 0.6; c <= t.c + 0.6; c += 0.1) for (let x = t.x - 5; x <= t.x + 5; x++) { const s = pente(col, x, c, cols); if (s > m.s) m = { ...t, s, x, c }; } return m; }); },
+  linhas: ({ IH, W, H, cols, rows, L }) => { const lin = new Float32Array(H); return L.map((t) => {
     const a = Math.max(0, Math.round(t.x)), b = Math.min(W, Math.round(t.x + cols * t.c)); for (let y = 1; y < H - 1; y++) { let m = 0; for (let e = -1; e <= 1; e++) { const o = (y + e) * (W + 1), s = IH[o + b] - IH[o + a]; if (s > m) m = s; } lin[y] = Math.min(10, m / (b - a)); }
     let m = null; for (let c = t.c * 0.8; c < t.c * 1.25; c += 1 / rows) for (let y = Math.max(-c, t.y - t.alt * 0.5) | 0; y + (rows - 1) * c < H - 1 && y < t.y + t.alt * 0.5; y++) { const s = pente(lin, y, c, rows); if (!m || s > m.s) m = { s, y, c }; }
-    if (m && m.s > 8) out.push({ s: t.s / (cols + 1) + m.s / (rows + 1), x: t.x, y: m.y, cx: t.c, cy: m.c });
-  }
+    return m && m.s > 8 ? { s: t.s / (cols + 1) + m.s / (rows + 1), x: t.x, y: m.y, cx: t.c, cy: m.c } : null; }); },
+};
+// procura a grade cols x rows já reta: pente de linhas verticais em faixas, depois as horizontais de cada candidata
+async function pentes(im, cols, rows, eq, quantas = 6) {
+  const { W, H } = im, V = riscos(im, true), Z = riscos(im, false), IV = new Float32Array(W * (H + 1)), IH = new Float32Array((W + 1) * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { IV[(y + 1) * W + x] = IV[y * W + x] + V[y * W + x]; IH[y * (W + 1) + x + 1] = IH[y * (W + 1) + x] + Z[y * W + x]; }
+  const cmax = Math.min(W / (cols - 1), H / (rows - 1)), fs = []; for (let f = Math.max(20, W / 70); f < cmax; f *= 1.16) fs.push(f);
+  // primeiro por alto (dividido entre os ajudantes, se houver), depois no detalhe só em volta das melhores
+  const n = eq && eq.n > 1 ? eq.n : 1, partes = Array.from({ length: n }, (_, i) => fs.filter((_, k) => k % n === i)), top = n > 1 ? (await eq.roda('grosso', partes.map((fs) => ({ IV, W, H, cols, rows, fs })))).flat() : grosso({ IV, W, H, cols, rows, fs });
+  const separa = (L, n) => { L.sort((a, b) => b.s - a.s); const o = []; for (const t of L) { if (o.every((b) => Math.abs(b.c - t.c) > 0.8 || Math.abs(b.x - t.x) > 5 || Math.abs(b.y - t.y) > t.alt / 3)) o.push(t); if (o.length >= n) break; } return o; };
+  const divide = async (nome, L, a) => { if (n === 1) return FINO[nome]({ ...a, L }); const p = Array.from({ length: n }, (_, i) => L.filter((_, k) => k % n === i)); const r = await eq.roda(nome, p.map((L) => ({ ...a, L }))); return L.map((_, k) => r[k % n][(k / n) | 0]); }; // mesma ordem de sempre
+  const bons = separa(await divide('colunas', separa(top, 40), { IV, W, H, cols }), 24), out = (await divide('linhas', bons, { IH, W, H, cols, rows })).filter(Boolean);
   return out.sort((a, b) => b.s - a.s).slice(0, quantas);
 }
 // foto -> cantos da TV (podem cair fora da foto) que põem a grade achada no lugar px, py e tamanho c de uma tela 1920x1080.
@@ -66,8 +75,8 @@ function pentes(im, cols, rows, quantas = 6) {
 function prepara(img) {
   const g = cinza(img), v = feixe(riscos(g, true), g.W, g.H, true), h = feixe(riscos(g, false), g.W, g.H, false), r = reta(g, v, h); return r && { g, r };
 }
-function cantos(pre, { cols, rows, px, py, c }) {
+async function cantos(pre, { cols, rows, px, py, c }, eq = null) {
   if (!pre) return []; const { g, r } = pre;
-  return pentes(r.img, cols, rows).map((p) => { const X = px ?? 960 - ((g.W / 2 - p.x) / p.cx) * c, Y = py ?? 540 - ((g.H / 2 - p.y) / p.cy) * c; return { s: p.s, p, X, Y, q: [[0, 0], [1920, 0], [1920, 1080], [0, 1080]].map(([x, y]) => { const [u, w, z] = r.vai(p.x + ((x - X) / c) * p.cx, p.y + ((y - Y) / c) * p.cy); return z > 0 ? [u * g.k, w * g.k] : null; }) }; }).filter((x) => x.q.every(Boolean));
+  return (await pentes(r.img, cols, rows, eq)).map((p) => { const X = px ?? 960 - ((g.W / 2 - p.x) / p.cx) * c, Y = py ?? 540 - ((g.H / 2 - p.y) / p.cy) * c; return { s: p.s, p, X, Y, q: [[0, 0], [1920, 0], [1920, 1080], [0, 1080]].map(([x, y]) => { const [u, w, z] = r.vai(p.x + ((x - X) / c) * p.cx, p.y + ((y - Y) / c) * p.cy); return z > 0 ? [u * g.k, w * g.k] : null; }) }; }).filter((x) => x.q.every(Boolean));
 }
-if (typeof module !== 'undefined') module.exports = { cantos, prepara, cinza, riscos, feixe, reta, pentes };
+if (typeof module !== 'undefined') module.exports = { cantos, prepara, cinza, riscos, feixe, reta, pentes, grosso, FINO };

@@ -14,7 +14,7 @@
     if (a < 0.001) return '< 0,001';
     return a >= 99.95 ? loc(n, 0, 0) : a >= 9.995 ? loc(n, 1, 1) : a >= 0.0995 ? loc(n, 2, 2) : loc(n, 2, 3);
   }
-  // a partir de 1 div em div, de 1 chaos em chaos, senão em exalted; sem a taxa do chaos (etiquetas) pula direto para ex
+  // a partir de 1 div em div, de 1 chaos em chaos, senão em exalted; sem a taxa do chaos pula direto para ex
   function coin(ex, r) {
     if (!fin(ex)) return null; const d = r?.divine || 0, c = r?.chaos || 0;
     return d && ex >= d ? { n: ex / d, u: 'div' } : c && ex >= c ? { n: ex / c, u: 'chaos' } : { n: ex, u: 'ex' };

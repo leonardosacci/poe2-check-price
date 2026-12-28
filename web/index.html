@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-v="">
+<head>
+<meta charset="utf-8">
+<title>PoE 2 Check Price Console</title>
+<meta name="description" content="Joga Path of Exile 2 no console? Fotografe a TV com o baú aberto e veja o preço das moedas e dos itens em exalted e divine.">
+<meta property="og:title" content="PoE 2 Check Price Console">
+<meta property="og:description" content="Fotografe a TV com o baú aberto e veja quanto vale.">
+<meta name="theme-color" content="#1f232c">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header><b>PoE 2 Check Price <span>Console</span></b><small id="precos">Carregando preços…</small></header>
+
+<main id="inicio">
+  <svg viewBox="0 0 360 214" role="img" aria-label="Celular fotografando a TV com o baú aberto">
+    <defs><linearGradient id="g1" x2="0" y2="1"><stop stop-color="#343a47"/><stop offset="1" stop-color="#171a21"/></linearGradient><radialGradient id="g2" cy=".95"><stop stop-color="#e0532a" stop-opacity=".55"/><stop offset="1" stop-color="#e0532a" stop-opacity="0"/></radialGradient></defs>
+    <ellipse cx="180" cy="190" rx="180" ry="60" fill="url(#g2)"/>
+    <path d="M146 158h48l10 16h-68z" fill="#20242e"/><rect x="28" y="14" width="284" height="148" rx="5" fill="#05060a"/><rect x="34" y="20" width="272" height="136" fill="url(#g1)"/>
+    <g id="casas"></g>
+    <g transform="rotate(-5 250 150)"><rect x="176" y="98" width="156" height="92" rx="11" fill="#0b0c10" stroke="#7b8498" stroke-width="2"/><rect x="190" y="104" width="126" height="80" rx="3" fill="#20242e"/><g id="casas2"></g><path d="M198 122v-10h12M308 122v-10h-12M198 166v10h12M308 166v10h-12" fill="none" stroke="#ff7a45" stroke-width="3"/></g>
+  </svg>
+  <h1>Fotografe a TV e veja quanto vale</h1>
+  <p>Abra o baú, o inventário ou o Ritual no jogo e enquadre a tela inteira da TV.</p>
+  <div class="acoes"><button class="forte" id="abrir">Abrir a câmera</button><label class="btn" for="arquivo">Tirar ou escolher foto</label><input id="arquivo" type="file" accept="image/*" capture="environment" hidden><label class="btn leve" for="galeria">Escolher da galeria</label><input id="galeria" type="file" accept="image/*" hidden></div>
+  <p class="aviso" id="erro" role="alert" hidden></p>
+  <h2>Para a foto sair boa</h2>
+  <ul><li>Deite o celular e chegue perto até a TV ocupar quase toda a foto.</li><li>Fique de frente e apague a luz que reflete na tela.</li><li>Tire o cursor de cima dos itens: a janela de descrição cobre as casas.</li></ul>
+  <p class="nota">A foto é lida no seu aparelho e não é enviada para lugar nenhum. Projeto de fã, sem ligação com a Grinding Gear Games.</p>
+</main>
+
+<section id="camera" hidden aria-label="Câmera"><video id="video" playsinline muted autoplay></video><div id="mira"><i></i></div><p id="dica">Encaixe a tela da TV na moldura</p><div class="barra"><button id="sair">Cancelar</button><button id="disparar" aria-label="Tirar foto"></button><span></span></div></section>
+
+<section id="ajuste" hidden aria-label="Ajustar os cantos">
+  <div class="topo"><h2>Leve cada ponto até o canto da imagem da TV</h2><p>O canto é onde a imagem acaba, sem contar a borda do aparelho.</p></div>
+  <div id="palco"><canvas id="foto"></canvas><svg id="linhas"><polygon></polygon></svg><button class="canto" aria-label="Canto de cima à esquerda"></button><button class="canto" aria-label="Canto de cima à direita"></button><button class="canto" aria-label="Canto de baixo à direita"></button><button class="canto" aria-label="Canto de baixo à esquerda"></button><canvas id="lupa" width="260" height="260" hidden></canvas></div>
+  <div class="barra"><button id="refazer">Outra foto</button><button id="girar">Girar</button><button class="forte" id="ler">Ler itens</button></div>
+</section>
+
+<section id="lendo" hidden aria-live="polite"><div class="forja"><i></i></div><h2 id="fase">Preparando a foto…</h2><p>Leva alguns segundos no celular.</p></section>
+
+<main id="resultado" hidden>
+  <div class="soma"><div><small id="cont"></small><strong id="total"></strong><small id="total2"></small></div><button id="nova">Nova foto</button></div>
+  <p class="aviso" id="conferir" hidden></p>
+  <div class="tela" id="tela"><div id="quadro"><canvas id="lida" width="1920" height="1080"></canvas><div id="marcas"></div></div></div>
+  <div id="talvez" hidden><h2>É isto mesmo?</h2><p>Estes ficaram parecidos, mas não deu certeza. Só entram na soma se você confirmar.</p><ul></ul></div>
+  <ul id="lista"></ul>
+  <form id="somar"><label for="nome">Faltou algum item?</label><div><input id="nome" list="nomes" placeholder="Nome em inglês" autocomplete="off"><button>Adicionar</button></div><datalist id="nomes"></datalist></form>
+  <p class="nota" id="fonte"></p>
+</main>
+<script src="fmt.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

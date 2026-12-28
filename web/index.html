@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>PoE 2 Check Price Console</title>
-<meta name="description" content="Joga Path of Exile 2 no console? Fotografe a TV com o baú aberto e veja o preço das moedas e dos itens em exalted e divine.">
+<meta name="description" content="Joga Path of Exile 2 no console? Fotografe a TV e veja quanto valem os itens. Tem também preços, câmbio, craft, busca no trade, saque e build.">
 <meta property="og:title" content="PoE 2 Check Price Console">
 <meta property="og:description" content="Fotografe a TV com o baú aberto e veja quanto vale.">
 <meta name="theme-color" content="#1f232c">
@@ -26,7 +26,7 @@
   </svg>
   <h1>Fotografe a TV e veja quanto vale</h1>
   <p>Abra o baú, o inventário ou o Ritual no jogo e enquadre a tela inteira da TV.</p>
-  <div class="acoes"><button class="forte" id="abrir">Abrir a câmera</button><label class="btn" for="arquivo">Tirar ou escolher foto</label><input id="arquivo" type="file" accept="image/*" capture="environment" hidden><label class="btn leve" for="galeria">Escolher da galeria</label><input id="galeria" type="file" accept="image/*" hidden></div>
+  <div class="acoes"><button class="forte" id="abrir">Abrir a câmera</button><label class="btn" for="arquivo">Tirar ou escolher foto</label><input id="arquivo" type="file" accept="image/*" capture="environment" hidden><label class="btn leve" for="galeria">Escolher da galeria</label><input id="galeria" type="file" accept="image/*,.heic,.heif" hidden></div>
   <p class="aviso" id="erro" role="alert" hidden></p>
   <h2>Para a foto sair boa</h2>
   <ul><li>Deite o celular e chegue perto até a TV ocupar quase toda a foto.</li><li>Fique de frente e apague a luz que reflete na tela.</li><li>Tire o cursor de cima dos itens: a janela de descrição cobre as casas.</li></ul>
@@ -49,10 +49,70 @@
   <div class="tela" id="tela"><div id="quadro"><canvas id="lida" width="1920" height="1080"></canvas><div id="marcas"></div></div></div>
   <div id="talvez" hidden><h2>É isto mesmo?</h2><p>Estes ficaram parecidos, mas não deu certeza. Só entram na soma se você confirmar.</p><ul></ul></div>
   <ul id="lista"></ul>
+  <button id="aosaque" class="largo">Somar tudo ao saque deste mapa</button>
   <form id="somar"><label for="nome">Faltou algum item?</label><div><input id="nome" list="nomes" placeholder="Nome em inglês" autocomplete="off"><button>Adicionar</button></div><datalist id="nomes"></datalist></form>
   <p class="nota" id="fonte"></p>
 </main>
+<main id="t-precos" hidden>
+  <h1>Preços</h1>
+  <input id="busca" type="search" placeholder="Procurar em inglês, como no jogo" aria-label="Procurar item" autocomplete="off">
+  <div id="cats" class="chips"></div>
+  <ul id="lprecos" class="linhas"></ul><button id="pmais" class="largo leve" hidden></button>
+</main>
+
+<main id="t-cambio" hidden>
+  <h1>Câmbio</h1>
+  <div id="taxas"></div>
+  <h2>Converter</h2>
+  <div class="par"><input id="cv" inputmode="decimal" value="1" aria-label="Quantidade"><select id="cu" aria-label="Moeda"><option value="div">divine</option><option value="ex">exalted</option><option value="chaos">chaos</option></select></div>
+  <div id="cvo" role="status"></div>
+  <section id="compra"><h2>Com isso você compra</h2><ul class="linhas"></ul></section>
+  <p class="nota">Os preços do poe.ninja são de referência. No Currency Exchange do jogo a taxa pode estar um pouco diferente.</p>
+</main>
+
+<main id="t-item" hidden>
+  <h1>Item raro</h1>
+  <p>Monte o item que você tem ou quer. O site abre a busca dele no trade e calcula quanto custa fazer um igual.</p>
+  <div class="par base"><label>Base<input id="i-base" list="bases" placeholder="Ex.: Sapphire Ring" autocomplete="off"></label><label>Item level<input id="i-nivel" inputmode="numeric" value="82"></label></div><datalist id="bases"></datalist>
+  <p class="aviso" id="i-erro" role="alert" hidden></p>
+  <section id="i-corpo" hidden>
+    <h2>Mods escolhidos</h2><small id="i-classe"></small>
+    <p id="i-zero">Toque nos mods da lista abaixo: até 3 prefixos e 3 sufixos.</p><ul id="i-mods"></ul>
+    <div class="acoes"><button class="forte" id="i-trade">Procurar no trade</button><button id="i-craft">Quanto custa fazer</button></div>
+    <div id="i-saida"></div>
+    <h2>Mods possíveis</h2><p>A porcentagem é a chance de o mod sair num Exalted Orb.</p><input id="i-busca" type="search" placeholder="Filtrar: life, resistance…" aria-label="Filtrar mods" autocomplete="off"><div id="i-poss"></div>
+  </section>
+  <details><summary>Tenho o texto do item (Ctrl+C no PC)</summary><form id="i-colar"><textarea id="i-texto" rows="5" aria-label="Texto do item" placeholder="Item Class: Rings…"></textarea><button>Usar este item</button></form><div id="i-feito"></div></details>
+</main>
+
+<main id="t-saque" hidden>
+  <h1>Saque</h1>
+  <p id="s-vazio">Some o que você achou em cada mapa e veja quanto rende por hora. Os itens da foto entram com um toque, e dá para pôr à mão aqui.</p>
+  <section id="s-tudo" hidden><strong id="s-total"></strong><small id="s-sub"></small><div id="s-num"></div></section>
+  <form id="s-foto"><label for="s-nome">Pôr um item</label><div><input id="s-nome" list="nomes" placeholder="Nome em inglês" autocomplete="off"><input id="s-qtd" inputmode="numeric" value="1" aria-label="Quantidade"><button>Pôr</button></div></form>
+  <h2>Neste mapa</h2><p id="s-nada">Nada ainda.</p><ul id="s-lista" class="linhas"></ul>
+  <div class="acoes"><button class="forte" id="s-novo">Começar outro mapa</button><button class="leve" id="s-zera">Zerar sessão</button></div>
+  <p class="nota">Fica guardado só neste aparelho.</p>
+</main>
+
+<main id="t-build" hidden>
+  <h1>Build</h1>
+  <p>Cole o código do Path of Building 2 para ver a nota de cada item e procurar um melhor. No PoB2: Import/Export Build, depois Generate e Copy.</p>
+  <form id="b-form"><textarea id="b-cod" rows="3" aria-label="Código do build" placeholder="Código do PoB2"></textarea><button class="forte">Ler build</button></form>
+  <p class="aviso" id="b-erro" role="alert" hidden></p>
+  <section id="b-res" hidden>
+    <h2 id="b-nome"></h2><div id="b-stats"></div><p id="b-semstats" class="nota">Este código veio sem os números do personagem. Abra o build no PoB2 e copie o código de novo.</p>
+    <h2>Itens</h2><p id="b-pior" class="aviso calma"></p><div id="b-itens"></div>
+    <h2>Gemas</h2><ul id="b-gemas"></ul><p id="b-falta" class="aviso calma" hidden></p>
+    <details><summary>Comparar com o build de um guia</summary><form id="b-guia"><textarea id="b-gcod" rows="3" aria-label="Código do guia" placeholder="Código do build do guia"></textarea><button>Comparar</button></form></details>
+    <p class="nota">A nota olha só o tier dos mods. Ela não sabe quais mods servem para a sua build. Os números do personagem são os que o PoB2 salvou no código.</p>
+  </section>
+</main>
+<footer>Projeto de fã, sem ligação com a Grinding Gear Games. Preços: poe.ninja. Mods: RePoE. Pesos do craft: PoE2DB, via <a href="https://github.com/ThirstyFishX/affixsmith">affixsmith</a> (<a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>, uso não comercial). Ids do trade: Path of Building Community. Fotos HEIC: <a href="https://github.com/strukturag/libheif">libheif</a> (<a href="libheif-LICENSE.txt">LGPL</a>).</footer>
+<p id="toast" role="status" hidden></p>
+<nav id="abas" aria-label="Funções"><a href="#foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M7 7h10v10H7Z"/><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M7 7h10v10H7Z"/></svg>Foto</a><a href="#precos"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M3 14.500c0 1.600 2.700 3 6 3s6-1.400 6-3v4c0 1.600-2.700 3-6 3s-6-1.400-6-3Z"/><ellipse cx="9" cy="14.500" rx="6" ry="2.800"/><path d="M3 14.500v4c0 1.600 2.700 3 6 3s6-1.400 6-3v-4M9 8.500V6.300c0-1.500 2.700-2.800 6-2.800s6 1.300 6 2.800v8.200c0 1.200-1.200 2.200-3 2.600M9 6.300c0 1.600 2.700 2.900 6 2.900s6-1.300 6-2.900M15 13.300c3.300 0 6-1.300 6-2.900"/></svg>Preços</a><a href="#cambio"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M2.500 16h7c-.4 1.600-1.800 2.500-3.500 2.500S2.900 17.600 2.500 16ZM14.500 16h7c-.4 1.600-1.800 2.500-3.500 2.500s-3.100-.9-3.500-2.500Z"/><path d="M12 3v18M8 21h8M5 6.500 12 5l7 1.500M2.500 16 6 7l3.500 9M14.500 16 18 7l3.500 9M2.500 16c.4 1.600 1.800 2.500 3.500 2.500S9.100 17.600 9.500 16ZM14.500 16c.4 1.600 1.800 2.500 3.500 2.500s3.100-.9 3.500-2.500Z"/></svg>Câmbio</a><a href="#item"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 2 20 9 12 22 4 9Z"/><path d="M12 2 20 9 12 22 4 9ZM4 9h16M12 2 9 9l3 13 3-13Z"/></svg>Item</a><a href="#saque"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M3 11h18v9H3Z"/><path d="M3 11h18v9H3ZM3 11V8.500C3 6 5 4 7.500 4h9C19 4 21 6 21 8.500V11M10 9.500h4v4.500h-4Z"/></svg>Saque</a><a href="#build"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 2c4.500 0 7.500 3 7.500 7.500V17L15 21.500v-7L12 13l-3 1.500v7L4.500 17V9.500C4.500 5 7.500 2 12 2Z"/><path d="M12 2c4.500 0 7.500 3 7.500 7.500V17L15 21.500v-7L12 13l-3 1.500v7L4.500 17V9.500C4.500 5 7.500 2 12 2ZM12 2v11"/></svg>Build</a></nav>
 <script src="fmt.js"></script>
 <script src="app.js"></script>
+<script src="abas.js"></script>
 </body>
 </html>

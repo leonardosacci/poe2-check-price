@@ -1,6 +1,13 @@
 {
   "name": "poe2-check-price-web",
   "private": true,
-  "scripts": { "icones": "node icones.js", "monta": "node monta.js" },
-  "dependencies": { "pngjs": "7.0.0", "sharp": "0.34.4" }
+  "scripts": {
+    "icones": "node icones.js",
+    "monta": "node monta.js"
+  },
+  "dependencies": {
+    "libheif-js": "1.23.7",
+    "pngjs": "7.0.0",
+    "sharp": "0.34.4"
+  }
 }

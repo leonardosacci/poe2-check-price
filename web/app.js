@@ -1,6 +1,7 @@
 {
   const $ = (s) => document.querySelector(s), telas = ['inicio', 'camera', 'ajuste', 'lendo', 'resultado'], F = window.PnmFmt || window.fmt || window.Fmt;
-  const mostra = (id) => { for (const t of telas) $('#' + t).hidden = t !== id; scrollTo(0, 0); };
+  let tela = 'inicio', naFoto = true; // a aba Foto guarda em que tela parou
+  const mostra = (id) => { tela = id; for (const t of telas) $('#' + t).hidden = !naFoto || t !== id; $('#abas').hidden = /camera|ajuste|lendo/.test(id) && naFoto; if (naFoto) scrollTo(0, 0); };
   const erro = (t) => { $('#erro').hidden = !t; $('#erro').textContent = t || ''; };
 
   // desenho da capa: casas do baú (as mesmas na TV e no celular)
@@ -19,7 +20,7 @@
     const quando = new Date(d.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     $('#precos').textContent = `Preços de ${quando}`; $('#fonte').textContent = `Preços do poe.ninja, liga ${d.liga}, de ${quando}. 1 div = ${F.num(d.divine)} ex. São uma referência: o valor de venda pode mudar.`;
     $('#nomes').append(...d.itens.filter((x) => x.e != null).map((x) => new Option('', x.n)));
-    op.postMessage({ tipo: 'inicio', atlas: g.getImageData(0, 0, c.width, c.height), itens: d.itens, comIcone: d.comIcone, colunas: d.colunas });
+    op.postMessage({ tipo: 'inicio', atlas: g.getImageData(0, 0, c.width, c.height), itens: d.itens, comIcone: d.comIcone, colunas: d.colunas }); return true;
   })().catch(() => { $('#precos').textContent = 'Sem preços'; erro('Não deu para carregar os preços. Confira a internet e abra a página de novo.'); });
 
   // ---------- câmera ----------
@@ -36,10 +37,15 @@
   };
   $('#sair').onclick = () => { fecha(); mostra('inicio'); };
   $('#disparar').onclick = () => { if (!video.videoWidth) return; const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight; c.getContext('2d').drawImage(video, 0, 0); fecha(); abre(c, mold); };
+  // HEIC/HEIF pelo conteúdo, não pelo nome: "ftyp" e uma das marcas do formato
+  const ehHeic = async (f) => { const t = String.fromCharCode(...new Uint8Array(await f.slice(0, 64).arrayBuffer())); return t.slice(4, 8) === 'ftyp' && /hei[cxms]|hev[cxms]|mif1|msf1|heif/.test(t.slice(8)); };
+  const deHeic = async (f) => { const buf = await f.arrayBuffer(); return new Promise((ok, no) => { const w = new Worker('heic.js?v=' + document.documentElement.dataset.v), fim = (g, v) => { w.terminate(); g(v); }; w.onmessage = ({ data: m }) => (m.erro ? fim(no, new Error(m.erro)) : fim(ok, m.b)); w.onerror = () => fim(no, new Error('rede')); w.postMessage({ buf, max: 4032 }, [buf]); }); };
   for (const id of ['#arquivo', '#galeria']) $(id).onchange = async (e) => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return; erro('');
-    try { const b = await createImageBitmap(f), k = Math.min(1, 4032 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close(); abre(c); }
-    catch { erro('Não consegui abrir esse arquivo. Use uma foto em JPG ou PNG.'); }
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return; erro(''); let heic = false;
+    try {
+      let b; try { b = await createImageBitmap(f); } catch (x) { heic = await ehHeic(f); if (!heic) throw x; $('#fase').textContent = 'Abrindo a foto HEIC…'; mostra('lendo'); b = await deHeic(f); }
+      const k = Math.min(1, 4032 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close(); abre(c);
+    } catch (x) { mostra('inicio'); erro(!heic ? 'Não consegui abrir esse arquivo. Use uma foto em HEIC, JPG ou PNG.' : x.message === 'rede' ? 'Não deu para baixar o leitor de HEIC. Confira a internet e tente de novo.' : x.message === 'grande' ? 'Esta foto é grande demais para o navegador. Tire em 12 MP e tente de novo.' : 'Não consegui abrir essa foto HEIC. Tente outra ou use “Abrir a câmera”.'); }
   };
 
   // ---------- cantos ----------
@@ -82,13 +88,14 @@
     if (m.tipo === 'pronto') { pronto = true; if (esperando) esperando(); esperando = null; return; } if (m.id !== vez) { if (m.tipo === 'erro' && m.id == null) erro('O leitor não iniciou neste navegador.'); return; }
     if (m.tipo === 'erro') { mostra('inicio'); erro('Não consegui ler esta foto. Tente outra, mais de frente.'); return; }
     if (m.tipo === 'tela') { $('#lida').getContext('2d').putImageData(new ImageData(m.rgba, m.w, m.h), 0, 0); $('#fase').textContent = 'Procurando itens…'; return; }
-    itens = m.itens.map((x, id) => ({ id, talvez: x.talvez, nome: x.name, q: x.q, box: x.box, w: x.w, h: x.h, nota: x.adiado ? (x.min ? 'Adiado. O selo tapa o nível: Greater ou Perfect valem mais' : 'Adiado') : '', duvida: !x.unico && x.certeza < 0.78 })); lista(); mostra('resultado');
+    itens = m.itens.map((x, id) => ({ id, talvez: x.talvez, nome: x.name, q: x.q, box: x.box, w: x.w, h: x.h, nota: x.adiado ? (x.min ? 'Adiado. O selo tapa o nível: Greater ou Perfect valem mais' : 'Adiado') : '', duvida: !x.unico && x.certeza < 0.78 })); lista(); $('#aosaque').disabled = false; mostra('resultado');
   };
 
   // ---------- resultado ----------
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const ex = (x) => porNome.get(x.nome)?.e ?? null;
-  const icone = (x) => { const b = el('button', 'ic'), p = porNome.get(x.nome); b.setAttribute('aria-label', 'Mostrar na foto'); if (p && p.i < dados.comIcone) { b.style.backgroundImage = `url(${dados.folha})`; b.style.backgroundSize = dados.colunas * 44 + 'px auto'; b.style.backgroundPosition = `-${(p.i % dados.colunas) * 44}px -${Math.floor(p.i / dados.colunas) * 44}px`; } return b; };
+  const arte = (b, nome) => { const p = porNome.get(nome); if (p && p.i < dados.comIcone) { b.style.backgroundImage = `url(${dados.folha})`; b.style.backgroundSize = dados.colunas * 44 + 'px auto'; b.style.backgroundPosition = `-${(p.i % dados.colunas) * 44}px -${Math.floor(p.i / dados.colunas) * 44}px`; } return b; };
+  const icone = (x) => { const b = arte(el('button', 'ic'), x.nome); b.setAttribute('aria-label', 'Mostrar na foto'); return b; };
   function destaca(x) { const b = document.querySelector(`#marcas [data-id="${x.id}"]`), on = b && !b.classList.contains('on'); document.querySelectorAll('#marcas .on').forEach((y) => y.classList.remove('on')); if (on) { b.classList.add('on'); $('#tela').scrollIntoView({ block: 'center' }); } }
   function soma() {
     const L = itens.filter((x) => !x.talvez), t = L.reduce((s, x) => s + (ex(x) || 0) * x.q, 0), c = F.coin(t, taxa()), n = L.length, d = L.filter((x) => x.duvida).length;
@@ -117,4 +124,6 @@
   }
   $('#marcas').onclick = (e) => { const id = e.target.dataset.id; if (id) { document.querySelectorAll('#marcas .on').forEach((y) => y.classList.remove('on')); e.target.classList.add('on'); $('#q' + id)?.closest('li').scrollIntoView({ block: 'center' }); } else document.querySelectorAll('#marcas .on').forEach((y) => y.classList.remove('on')); };
   $('#somar').onsubmit = (e) => { e.preventDefault(); const v = $('#nome').value.trim().toLowerCase(), p = v && dados.itens.find((x) => x.n.toLowerCase() === v); $('#nome').setCustomValidity(p ? '' : 'Escolha um nome da lista'); if (!p) return $('#nome').reportValidity(); itens.push({ id: Date.now(), nome: p.n, q: 1, duvida: false }); $('#nome').value = ''; lista(); }; $('#nome').oninput = () => $('#nome').setCustomValidity('');
+  const achaNome = (t) => { const v = String(t).trim().toLowerCase(); return v ? dados.itens.find((x) => x.n.toLowerCase() === v && x.e != null) : null; };
+  window.App = { el, inicio, dados: () => dados, preco: (n) => porNome.get(n)?.e ?? null, dinheiro, acha: achaNome, icone: (n) => arte(el('span', 'ic'), n), lidos: () => itens.filter((x) => !x.talvez).map((x) => ({ n: x.nome, q: x.q, e: ex(x) })), aba: (on) => { if (!on && tela === 'camera') { fecha(); tela = 'inicio'; } naFoto = on; mostra(tela); } };
 }

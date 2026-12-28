@@ -4,15 +4,20 @@
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const O = path.join(__dirname, '..', 'overlay'), D = path.join(__dirname, 'dist'), { PNG } = require('pngjs');
 const { Prices } = require(path.join(O, 'prices')), { iconRGB } = require(path.join(O, 'stash'));
+const OFICINA = { mods: { oficina: 'web/oficina.js', craft: 'overlay/craft.js', 'craft-sim': 'overlay/craft-sim.js', item: 'overlay/item.js' }, carga: { craft: 'overlay/data/craft.json', 'craft-weights': 'overlay/data/craft-weights.json', trade: 'web/dados/trade.json' } };
 const CARGA = { digitos: 'data/digitos.json', romanos: 'data/romanos.json', selo: 'data/selo.json' };
 
 function pacote() { // junta os arquivos do reconhecimento num só, sem ferramenta externa
   const mods = { leitor: path.join(__dirname, 'leitor.js'), foto: path.join(__dirname, 'foto.js'), stash: path.join(O, 'stash.js'), digitos: path.join(O, 'digitos.js'), grade: path.join(O, 'grade.js'), trabalhador: path.join(__dirname, 'trabalhador.js') };
-  let s = '// Gerado por web/monta.js. Fonte: web/ e overlay/ do projeto.\nconst M = {}, C = {}; const Buffer = { from: (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0)) };\n';
+  return junta(mods, Object.fromEntries(Object.entries(CARGA).map(([n, f]) => [n, path.join(O, f)])), 'trabalhador');
+}
+function junta(mods, carga, entrada) {
+  let s = '// Gerado por web/monta.js. Fonte: web/ e overlay/ do projeto.\nconst M = {}, C = {}; const Buffer = { from: (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0)) }; const dado = (n) => C[n].exports;\n';
+  s += "const FILA = [], CANAL = new MessageChannel(); CANAL.port1.onmessage = () => FILA.shift()(); const setImmediate = (f) => { FILA.push(f); CANAL.port2.postMessage(0); };\n";
   s += "const require = (p) => { const n = p.split('/').pop().replace(/\\.js(on)?$/, ''); if (!C[n]) { C[n] = { exports: {} }; M[n](C[n], C[n].exports, require); } return C[n].exports; };\n";
-  for (const [n, f] of Object.entries(CARGA)) s += `C['${n}.json'] = { exports: ${fs.readFileSync(path.join(O, f), 'utf8').trim()} };\n`;
-  for (const [n, f] of Object.entries(mods)) s += `M.${n} = (module, exports, require) => {\n${fs.readFileSync(f, 'utf8').replace(/require\('([^']*\/)?(\w+)\.json'\)/g, "dado('$2.json')")}\n};\n`;
-  return s.replace('const require =', 'const dado = (n) => C[n].exports;\nconst require =') + "require('./trabalhador');\n";
+  for (const [n, f] of Object.entries(carga)) s += `C['${n}.json'] = { exports: ${fs.readFileSync(f, 'utf8').trim()} };\n`;
+  for (const [n, f] of Object.entries(mods)) s += `M['${n}'] = (module, exports, require) => {\n${fs.readFileSync(f, 'utf8').replace(/require\('([^']*\/)?([\w-]+)\.json'\)/g, "dado('$2.json')")}\n};\n`;
+  return s + `require('./${entrada}');\n`;
 }
 async function liga() { const r = await fetch('https://poe.ninja/poe2/api/data/index-state', { headers: { Accept: 'application/json' } }); const j = await r.json(); return (j.economyLeagues.find((l) => l.indexed) || j.economyLeagues[0]).name; }
 
@@ -38,12 +43,13 @@ if (require.main === module) (async () => {
   const png = PNG.sync.write(folha, { colorType: 2 }), arq = `icones-${hash(png)}.png`; for (const f of fs.readdirSync(D)) if (/^icones.*\.png$/.test(f)) fs.unlinkSync(path.join(D, f));
   fs.writeFileSync(path.join(D, arq), png); // nome muda com o conteúdo: preços novos com folha velha trocariam os itens
   fs.writeFileSync(path.join(D, 'dados.json'), JSON.stringify({ liga: r.league, quando: pr.t, divine: pr.divine, comIcone, colunas, folha: arq, itens }));
-  fs.writeFileSync(path.join(D, 'leitor.js'), pacote());
-  for (const f of ['estilo.css', 'app.js', 'site.webmanifest', 'icone.svg']) fs.copyFileSync(path.join(__dirname, f), path.join(D, f));
+  fs.writeFileSync(path.join(D, 'leitor.js'), pacote()); const abs = (o) => Object.fromEntries(Object.entries(o).map(([n, f]) => [n, path.join(__dirname, '..', f)])); fs.writeFileSync(path.join(D, 'oficina.js'), junta(abs(OFICINA.mods), abs(OFICINA.carga), 'oficina'));
+  for (const f of ['estilo.css', 'app.js', 'abas.js', 'heic.js', 'site.webmanifest', 'icone.svg']) fs.copyFileSync(path.join(__dirname, f), path.join(D, f));
+  const HF = path.join(__dirname, 'node_modules', 'libheif-js', 'libheif-wasm'); for (const f of ['libheif.js', 'libheif.wasm']) fs.copyFileSync(path.join(HF, f), path.join(D, f)); fs.copyFileSync(path.join(HF, 'LICENSE'), path.join(D, 'libheif-LICENSE.txt'));
   fs.copyFileSync(path.join(O, 'icon.png'), path.join(D, 'icone.png'));
   for (const f of fs.readdirSync(path.join(O, 'ui', 'fontes'))) if (/texturina.*700|barlow.*(500|700)|OFL/i.test(f)) fs.copyFileSync(path.join(O, 'ui', 'fontes', f), path.join(D, 'fontes', f));
   fs.copyFileSync(path.join(O, 'ui', 'arte', 'pedra.png'), path.join(D, 'pedra.png')); fs.copyFileSync(path.join(O, 'ui', 'fmt.js'), path.join(D, 'fmt.js'));
   // versão no endereço: o navegador nunca mistura arquivos de duas montagens
-  const v = hash(['app.js', 'leitor.js', 'estilo.css', 'fmt.js'].map((f) => fs.readFileSync(path.join(D, f))).join()); fs.writeFileSync(path.join(D, 'index.html'), fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace(/(href|src)="(estilo\.css|app\.js|fmt\.js)"/g, `$1="$2?v=${v}"`).replace('data-v=""', `data-v="${v}"`));
+  const v = hash(['app.js', 'abas.js', 'leitor.js', 'oficina.js', 'heic.js', 'libheif.js', 'estilo.css', 'fmt.js'].map((f) => fs.readFileSync(path.join(D, f))).join()); fs.writeFileSync(path.join(D, 'index.html'), fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace(/(href|src)="(estilo\.css|app\.js|abas\.js|fmt\.js)"/g, `$1="$2?v=${v}"`).replace('data-v=""', `data-v="${v}"`));
   console.log(`${r.league}: ${itens.length} itens, ${comIcone} com ícone, ${itens.slice(0, comIcone).filter((x) => x.e == null).length} deles sem preço; divine = ${pr.divine.toFixed(1)} ex${pr.errors.length ? '; avisos: ' + pr.errors.join('; ') : ''}`);
 })().catch((e) => { console.error(e.message); process.exit(1); });

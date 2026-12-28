@@ -19,7 +19,7 @@
     const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
     const quando = new Date(d.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     $('#precos').textContent = `Preços de ${quando}`; $('#fonte').textContent = `Preços do poe.ninja, liga ${d.liga}, de ${quando}. 1 div = ${F.num(d.divine)} ex. São uma referência: o valor de venda pode mudar.`;
-    $('#nomes').append(...d.itens.filter((x) => x.e != null).map((x) => new Option('', x.n)));
+    $('#nomes').append(...d.itens.filter((x) => x.e != null).flatMap((x) => [new Option('', x.n), ...(x.b ? [new Option(x.n, x.b)] : [])]));
     op.postMessage({ tipo: 'inicio', atlas: g.getImageData(0, 0, c.width, c.height), itens: d.itens, comIcone: d.comIcone, colunas: d.colunas }); return true;
   })().catch(() => { $('#precos').textContent = 'Sem preços'; erro('Não deu para carregar os preços. Confira a internet e abra a página de novo.'); });
 
@@ -79,7 +79,7 @@
   $('#refazer').onclick = $('#nova').onclick = () => mostra('inicio');
 
   // ---------- leitura ----------
-  let itens = [], outros = [], vez = 0;
+  let itens = [], outros = [], vez = 0, escrito = false;
   const convexo = () => { let s = 0; for (let i = 0; i < 4; i++) { const [a, b, c] = [q[i], q[(i + 1) % 4], q[(i + 2) % 4]], z = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); if (z <= 0) return false; s += z; } return s > foto.width * foto.height * 0.1; };
   $('#ler').onclick = async () => {
     if (!convexo()) { $('.topo p').textContent = 'Os pontos estão cruzados. Deixe cada um no seu canto.'; return; }
@@ -90,13 +90,31 @@
     const d = foto.getContext('2d').getImageData(0, 0, foto.width, foto.height), m = { tipo: 'le', id: ++vez, data: d.data, w: foto.width, h: foto.height, cantos }, vai = () => op.postMessage(m, [d.data.buffer]); if (pronto) vai(); else esperando = vai;
   }
   $('#cantos').onclick = () => marca(AJUDA);
+  // ---------- foto de texto (lista de runas da Expedition) ----------
+  let letras = null; const V = () => document.documentElement.dataset.v, script = (u) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('rede')); }; document.head.append(s); });
+  const leitores = () => (letras ||= (async () => {
+    await Promise.all([script('texto.js?v=' + V()), script('letras/tesseract.min.js')]); const R = Tesseract, base = new URL('letras', document.baseURI).href;
+    const um = async () => { const w = await R.createWorker('por', R.OEM.LSTM_ONLY, { workerPath: base + '/worker.min.js', corePath: base, langPath: base, gzip: true, cacheMethod: 'none', workerBlobURL: false }); let modo;
+      const f = async (b, m) => { if (modo !== m) { await w.setParameters({ tessedit_pageseg_mode: m, preserve_interword_spaces: '1', user_defined_dpi: '120' }); modo = m; } const { data } = await w.recognize(new Blob([b], { type: 'image/bmp' }), {}, { blocks: true, text: false }); return (data.blocks || []).flatMap((x) => x.paragraphs.flatMap((p) => p.lines)).map(({ text, confidence, bbox: q, baseline: l }) => ({ texto: text.trim(), conf: confidence, x0: q.x0, y0: q.y0, x1: q.x1, y1: q.y1, inc: l && l.x1 > l.x0 ? (l.y1 - l.y0) / (l.x1 - l.x0) : 0 })); };
+      return { esparso: (b) => f(b, R.PSM.SPARSE_TEXT), linha: (b) => f(b, R.PSM.SINGLE_LINE) }; };
+    return Promise.all(Array.from({ length: (navigator.hardwareConcurrency || 2) > 3 ? 3 : 2 }, um));
+  })().catch((e) => { letras = null; throw e; }));
+  // devolve true se achou nomes escritos; aí o resultado mostra a própria foto
+  async function leTexto(id) {
+    $('#fase').textContent = 'Procurando nomes escritos…'; const L = await leitores(); if (id !== vez) return true;
+    const d = foto.getContext('2d').getImageData(0, 0, foto.width, foto.height), r = await Texto.le(d, dados.itens.map((x) => ({ n: x.n, b: x.b })), L); if (id !== vez) return true; if (!r.itens.length && !r.avisos.length) return false;
+    const k = Math.min(1920 / foto.width, 1080 / foto.height), ox = (1920 - foto.width * k) / 2, oy = (1080 - foto.height * k) / 2, g = $('#lida').getContext('2d'), cx = (b) => ({ x: ox + b.x * k, y: oy + b.y * k, w: b.w * k, h: b.h * k }); g.fillStyle = '#0b0d12'; g.fillRect(0, 0, 1920, 1080); g.imageSmoothingQuality = 'high'; g.drawImage(foto, ox, oy, foto.width * k, foto.height * k);
+    outros = r.avisos.map(cx); escrito = true; itens = r.itens.map((x, i) => ({ id: i, nome: x.name, q: x.q, box: cx(x.box), nota: x.semTabela || porNome.get(x.name)?.e == null ? 'O poe.ninja não tem preço deste item' : '', duvida: !x.certo })); lista(); $('#aosaque').disabled = false; mostra('resultado'); return true;
+  }
+  const tentaTexto = (id, senao) => leTexto(id).catch(() => false).then((ok) => { if (!ok && id === vez) senao(); });
   op.onerror = () => { mostra('inicio'); erro('A leitura parou. Feche outras abas e tente de novo.'); };
   op.onmessage = ({ data: m }) => {
     if (m.tipo === 'pronto') { pronto = true; if (esperando) esperando(); esperando = null; return; } if (m.id !== vez) { if (m.tipo === 'erro' && m.id == null) erro('O leitor não iniciou neste navegador.'); return; }
     if (m.tipo === 'erro') { mostra('inicio'); erro('Não consegui ler esta foto. Tente outra, mais de frente.'); return; }
-    if (m.tipo === 'naoachei') return marca('Não achei a janela sozinho. Marque os cantos da grade de casas ou da TV inteira.');
+    if (m.tipo === 'naoachei') return tentaTexto(m.id, () => marca('Não achei a janela sozinho. Marque os cantos da grade de casas ou da TV inteira.'));
     if (m.tipo === 'tela') { $('#lida').getContext('2d').putImageData(new ImageData(m.rgba, m.w, m.h), 0, 0); $('#fase').textContent = 'Procurando itens…'; return; }
-    outros = m.outros; itens = m.itens.map((x, id) => ({ id, talvez: x.talvez, nome: x.name, q: x.q, box: x.box, w: x.w, h: x.h, nota: x.adiado ? (x.min ? 'Adiado. O selo tapa o nível: Greater ou Perfect valem mais' : 'Adiado') : porNome.get(x.name)?.t === 'SemPreco' ? 'O poe.ninja não tem preço deste item' : '', duvida: !x.unico && x.certeza < 0.78 })); lista(); $('#aosaque').disabled = false; mostra('resultado');
+    const daGrade = () => { escrito = false; outros = m.outros; itens = m.itens.map((x, id) => ({ id, talvez: x.talvez, nome: x.name, q: x.q, box: x.box, w: x.w, h: x.h, nota: x.adiado ? (x.min ? 'Adiado. O selo tapa o nível: Greater ou Perfect valem mais' : 'Adiado') : porNome.get(x.name)?.t === 'SemPreco' ? 'O poe.ninja não tem preço deste item' : '', duvida: !x.unico && x.certeza < 0.78 })); lista(); $('#aosaque').disabled = false; mostra('resultado'); };
+    if (m.itens.some((x) => !x.talvez)) daGrade(); else tentaTexto(m.id, daGrade); // nenhuma casa lida: pode ser uma lista escrita
   };
 
   // ---------- resultado ----------
@@ -108,10 +126,10 @@
   function soma() {
     const L = itens.filter((x) => !x.talvez), t = L.reduce((s, x) => s + (ex(x) || 0) * x.q, 0), c = F.coin(t, taxa()), n = L.length, d = L.filter((x) => x.duvida).length;
     $('#cont').textContent = n ? `${n} ${n === 1 ? 'item lido' : 'itens lidos'}` : 'Nenhum item lido'; $('#total').textContent = c ? `${F.num(c.n)} ${c.u}` : '0 ex'; $('#total2').textContent = c && c.u !== 'ex' ? `${F.approx(t)} ex` : '';
-    const o = $('#outros'); o.hidden = !outros.length; o.textContent = `${outros.length === 1 ? '1 casa tem item' : outros.length + ' casas têm itens'} que não reconheci, em cinza na foto. Raros e mágicos não têm preço de tabela.`;
+    const o = $('#outros'); o.hidden = !outros.length; o.textContent = escrito ? 'O jogo não diz qual é o item único, então ele fica sem valor.' : `${outros.length === 1 ? '1 casa tem item' : outros.length + ' casas têm itens'} que não reconheci, em cinza na foto. Raros e mágicos não têm preço de tabela.`;
     const a = $('#conferir'); a.hidden = n ? !d : outros.length > 0 || itens.length > 0; a.textContent = !n ? 'Não reconheci nada. Tire outra foto com a janela inteira aparecendo, de frente e sem reflexo.' : `${d === 1 ? '1 quantidade ficou' : `${d} quantidades ficaram`} em dúvida, em laranja. Confira com a TV e corrija o número.`;
   }
-  const nome = (x) => { const d = el('div', 'nm', x.nome); if (x.nota) d.append(el('small', '', x.nota)); return d; };
+  const nome = (x) => { const d = el('div', 'nm', x.nome), b = escrito && porNome.get(x.nome)?.b; if (b) d.append(el('small', '', b)); if (x.nota) d.append(el('small', '', x.nota)); return d; };
   function lista() {
     itens.sort((a, b) => (ex(b) || 0) * b.q - (ex(a) || 0) * a.q);
     $('#marcas').replaceChildren(...itens.filter((x) => x.box).map((x) => { const b = el('b', x.duvida || x.talvez ? 'd' : ''); b.dataset.id = x.id; Object.assign(b.style, { left: x.box.x / 19.2 + '%', top: x.box.y / 10.8 + '%', width: x.box.w / 19.2 + '%', height: x.box.h / 10.8 + '%' }); return b; }), ...outros.map((x) => { const b = el('i'); Object.assign(b.style, { left: x.x / 19.2 + '%', top: x.y / 10.8 + '%', width: x.w / 19.2 + '%', height: x.h / 10.8 + '%' }); return b; }));
@@ -132,7 +150,8 @@
     })); soma();
   }
   $('#marcas').onclick = (e) => { const id = e.target.dataset.id; if (id) { document.querySelectorAll('#marcas .on').forEach((y) => y.classList.remove('on')); e.target.classList.add('on'); $('#q' + id)?.closest('li').scrollIntoView({ block: 'center' }); } else document.querySelectorAll('#marcas .on').forEach((y) => y.classList.remove('on')); };
-  $('#somar').onsubmit = (e) => { e.preventDefault(); const v = $('#nome').value.trim().toLowerCase(), p = v && dados.itens.find((x) => x.n.toLowerCase() === v); $('#nome').setCustomValidity(p ? '' : 'Escolha um nome da lista'); if (!p) return $('#nome').reportValidity(); itens.push({ id: Date.now(), nome: p.n, q: 1, duvida: false }); $('#nome').value = ''; lista(); }; $('#nome').oninput = () => $('#nome').setCustomValidity('');
-  const achaNome = (t) => { const v = String(t).trim().toLowerCase(); return v ? dados.itens.find((x) => x.n.toLowerCase() === v && x.e != null) : null; };
+  const ehNome = (x, v) => x.n.toLowerCase() === v || (x.b && x.b.toLowerCase() === v);
+  $('#somar').onsubmit = (e) => { e.preventDefault(); const v = $('#nome').value.trim().toLowerCase(), p = v && dados.itens.find((x) => ehNome(x, v)); $('#nome').setCustomValidity(p ? '' : 'Escolha um nome da lista'); if (!p) return $('#nome').reportValidity(); itens.push({ id: Date.now(), nome: p.n, q: 1, duvida: false }); $('#nome').value = ''; lista(); }; $('#nome').oninput = () => $('#nome').setCustomValidity('');
+  const achaNome = (t) => { const v = String(t).trim().toLowerCase(); return v ? dados.itens.find((x) => ehNome(x, v) && x.e != null) : null; };
   window.App = { el, inicio, dados: () => dados, preco: (n) => porNome.get(n)?.e ?? null, dinheiro, acha: achaNome, icone: (n) => arte(el('span', 'ic'), n), lidos: () => itens.filter((x) => !x.talvez).map((x) => ({ n: x.nome, q: x.q, e: ex(x) })), aba: (on) => { if (!on && tela === 'camera') { fecha(); tela = 'inicio'; } naFoto = on; mostra(tela); } };
 }

@@ -41,18 +41,26 @@ if (require.main === module) (async () => {
   const pilha = new Map(Object.entries(JSON.parse(fs.readFileSync(path.join(__dirname, 'dados', 'pilha.json')))).flatMap(([n, L]) => L.map((x) => [x, +n]))); for (const x of itens) if (pilha.has(x.n)) x.p = pilha.get(x.n);
   const comIcone = itens.length, colunas = 32, W = colunas * 32, H = Math.ceil(comIcone / colunas) * 32, folha = new PNG({ width: W, height: H, colorType: 2 }); folha.data.fill(255);
   cores.forEach((c, k) => { for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) { const a = ((Math.floor(k / colunas) * 32 + y) * W + (k % colunas) * 32 + x) * 4, b = (y * 32 + x) * 3; folha.data[a] = c[b]; folha.data[a + 1] = c[b + 1]; folha.data[a + 2] = c[b + 2]; } });
+  const PT = JSON.parse(fs.readFileSync(path.join(__dirname, 'dados', 'nomes-pt.json'), 'utf8'));
   for (const x of preco.values()) itens.push({ n: x.name, w: 1, h: 1, e: +x.ex.toPrecision(5), t: x.type, ...(x.kind === 'unique' ? { u: 1 } : {}) }); // sem ícone: só para acrescentar à mão
+  for (const n of ['Aldur', 'Medved', 'Olroth', 'Uhtred', 'Vorana'].map((n) => n + "'s Saga")) if (!itens.some((x) => x.n === n)) itens.push({ n, w: 1, h: 1, t: 'SemPreco' }); // prêmios da Expedition sem preço no poe.ninja
+  for (const x of itens) if (PT[x.n]) x.b = PT[x.n]; // nome em português
   fs.mkdirSync(path.join(D, 'fontes'), { recursive: true });
   const png = PNG.sync.write(folha, { colorType: 2 }), arq = `icones-${hash(png)}.png`; for (const f of fs.readdirSync(D)) if (/^icones.*\.png$/.test(f)) fs.unlinkSync(path.join(D, f));
   fs.writeFileSync(path.join(D, arq), png); // nome muda com o conteúdo: preços novos com folha velha trocariam os itens
   fs.writeFileSync(path.join(D, 'dados.json'), JSON.stringify({ liga: r.league, quando: pr.t, divine: pr.divine, comIcone, colunas, folha: arq, itens }));
   fs.writeFileSync(path.join(D, 'leitor.js'), pacote()); const abs = (o) => Object.fromEntries(Object.entries(o).map(([n, f]) => [n, path.join(__dirname, '..', f)])); fs.writeFileSync(path.join(D, 'oficina.js'), junta(abs(OFICINA.mods), abs(OFICINA.carga), 'oficina'));
-  for (const f of ['estilo.css', 'app.js', 'abas.js', 'heic.js', 'site.webmanifest', 'icone.svg']) fs.copyFileSync(path.join(__dirname, f), path.join(D, f));
+  for (const f of ['estilo.css', 'app.js', 'abas.js', 'heic.js', 'texto.js', 'site.webmanifest', 'icone.svg']) fs.copyFileSync(path.join(__dirname, f), path.join(D, f));
   const HF = path.join(__dirname, 'node_modules', 'libheif-js', 'libheif-wasm'); for (const f of ['libheif.js', 'libheif.wasm']) fs.copyFileSync(path.join(HF, f), path.join(D, f)); fs.copyFileSync(path.join(HF, 'LICENSE'), path.join(D, 'libheif-LICENSE.txt'));
+  // leitor de letras (Tesseract), só baixado quando a foto tem texto. A pasta leva a versão no nome
+  const NM = path.join(__dirname, 'node_modules'), TD = path.join(D, 'letras'), TV = JSON.parse(fs.readFileSync(path.join(NM, 'tesseract.js', 'package.json'))).version; fs.mkdirSync(TD, { recursive: true });
+  for (const f of ['tesseract.min.js', 'worker.min.js']) fs.copyFileSync(path.join(NM, 'tesseract.js', 'dist', f), path.join(TD, f));
+  for (const f of ['', '-simd', '-relaxedsimd']) fs.copyFileSync(path.join(NM, 'tesseract.js-core', `tesseract-core${f}-lstm.wasm.js`), path.join(TD, `tesseract-core${f}-lstm.wasm.js`));
+  fs.copyFileSync(path.join(NM, '@tesseract.js-data', 'por', '4.0.0_best_int', 'por.traineddata.gz'), path.join(TD, 'por.traineddata.gz')); fs.copyFileSync(path.join(NM, 'tesseract.js', 'LICENSE.md'), path.join(TD, 'LICENSE.txt'));
   fs.copyFileSync(path.join(O, 'icon.png'), path.join(D, 'icone.png'));
   for (const f of fs.readdirSync(path.join(O, 'ui', 'fontes'))) if (/texturina.*700|barlow.*(500|700)|OFL/i.test(f)) fs.copyFileSync(path.join(O, 'ui', 'fontes', f), path.join(D, 'fontes', f));
   fs.copyFileSync(path.join(O, 'ui', 'arte', 'pedra.png'), path.join(D, 'pedra.png')); fs.copyFileSync(path.join(O, 'ui', 'fmt.js'), path.join(D, 'fmt.js'));
   // versão no endereço: o navegador nunca mistura arquivos de duas montagens
-  const v = hash(['app.js', 'abas.js', 'leitor.js', 'oficina.js', 'heic.js', 'libheif.js', 'estilo.css', 'fmt.js'].map((f) => fs.readFileSync(path.join(D, f))).join()); fs.writeFileSync(path.join(D, 'index.html'), fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace(/(href|src)="(estilo\.css|app\.js|abas\.js|fmt\.js)"/g, `$1="$2?v=${v}"`).replace('data-v=""', `data-v="${v}"`));
+  const v = hash(['app.js', 'abas.js', 'leitor.js', 'oficina.js', 'heic.js', 'libheif.js', 'texto.js', 'estilo.css', 'fmt.js'].map((f) => fs.readFileSync(path.join(D, f))).join()); fs.writeFileSync(path.join(D, 'index.html'), fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace(/(href|src)="(estilo\.css|app\.js|abas\.js|fmt\.js)"/g, `$1="$2?v=${v}"`).replace('data-v=""', `data-v="${v}"`));
   console.log(`${r.league}: ${itens.length} itens, ${comIcone} com ícone, ${itens.slice(0, comIcone).filter((x) => x.e == null).length} deles sem preço; divine = ${pr.divine.toFixed(1)} ex${pr.errors.length ? '; avisos: ' + pr.errors.join('; ') : ''}`);
 })().catch((e) => { console.error(e.message); process.exit(1); });

@@ -24,8 +24,8 @@
   }
   desenha.precos = () => {
     const q = F.plain($('#busca').value), cats = CATS.filter(([c]) => doTipo(c).length); $('#cats').replaceChildren(...cats.map(([c, n]) => { const b = f('button', { type: 'button', class: !q && c === cat ? 'on' : '' }, n); b.setAttribute('aria-pressed', !q && c === cat); b.onclick = () => { cat = c; mais = 60; $('#busca').value = ''; desenha.precos(); }; return b; }));
-    const nomeCat = new Map(CATS), L = q ? D().itens.filter((x) => x.e != null && F.plain(x.n).includes(q)).sort((a, b) => b.e - a.e) : doTipo(cat);
-    $('#lprecos').replaceChildren(...(L.length ? L.slice(0, mais).map((x) => linhaPreco(x, q ? nomeCat.get(x.u ? 'Unique' : x.t) : '')) : [f('li', { class: 'vazia' }, 'Nada com esse nome. Use o nome em inglês, como no jogo.')])); $('#pmais').hidden = L.length <= mais; $('#pmais').textContent = `Mostrar mais (${F.int(L.length - mais)})`;
+    const nomeCat = new Map(CATS), L = q ? D().itens.filter((x) => x.e != null && (F.plain(x.n).includes(q) || (x.b && F.plain(x.b).includes(q)))).sort((a, b) => b.e - a.e) : doTipo(cat);
+    $('#lprecos').replaceChildren(...(L.length ? L.slice(0, mais).map((x) => linhaPreco(x, q ? [x.b, nomeCat.get(x.u ? 'Unique' : x.t)].filter(Boolean).join(' · ') : '')) : [f('li', { class: 'vazia' }, 'Nada com esse nome. Confira como está escrito no jogo.')])); $('#pmais').hidden = L.length <= mais; $('#pmais').textContent = `Mostrar mais (${F.int(L.length - mais)})`;
   };
   $('#busca').oninput = () => { mais = 60; desenha.precos(); }; $('#pmais').onclick = () => { mais += 120; desenha.precos(); };
 
